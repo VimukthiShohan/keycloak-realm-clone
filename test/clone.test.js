@@ -95,3 +95,48 @@ test("oldRealmName override is honored", () => {
   const { summary } = cloneRealm(input, { newRealmName: "n", oldRealmName: "other" });
   assert.equal(summary.oldRealmName, "other");
 });
+
+test("realm names with $ replacement patterns are used literally", () => {
+  const input = load();
+  input.displayName = `${input.realm} Portal`;
+  const { realm } = cloneRealm(input, { newRealmName: "a$&b" });
+  assert.equal(realm.realm, "a$&b");
+  assert.equal(realm.displayName, "a$&b Portal");
+  assert.ok(realm.defaultRole.name.includes("default-roles-a$&b"));
+});
+
+test("reports plaintext secrets that remain, not masked ones", () => {
+  const input = load();
+  input.clients[0].secret = "real-plaintext";
+  input.smtpServer = { password: "**********" };
+  const { summary } = cloneRealm(input, { newRealmName: "x" });
+  assert.ok(summary.secretsRemaining.includes("clients[0].secret"));
+  assert.ok(!summary.secretsRemaining.some((p) => p.startsWith("smtpServer")));
+});
+
+test("reports realm signing keys as remaining secrets", () => {
+  const input = load();
+  input.components = {
+    "org.keycloak.keys.KeyProvider": [{ name: "rsa", config: { privateKey: ["MIIEv..."] } }],
+  };
+  const { summary } = cloneRealm(input, { newRealmName: "x" });
+  assert.ok(
+    summary.secretsRemaining.includes(
+      "components.org.keycloak.keys.KeyProvider[0].config.privateKey",
+    ),
+  );
+});
+
+test("reports OTP seeds in user credentials as remaining secrets", () => {
+  const input = load();
+  input.users = [{ username: "u", credentials: [{ type: "otp", secretData: '{"value":"s"}' }] }];
+  const { summary } = cloneRealm(input, { newRealmName: "x" });
+  assert.ok(summary.secretsRemaining.includes("users[0].credentials[0].secretData"));
+});
+
+test("does not report vault references as remaining secrets", () => {
+  const input = load();
+  input.identityProviders = [{ alias: "idp", config: { clientSecret: "${vault.idp}" } }];
+  const { summary } = cloneRealm(input, { newRealmName: "x" });
+  assert.ok(!summary.secretsRemaining.some((p) => p.startsWith("identityProviders")));
+});

@@ -64,7 +64,9 @@ Output is written to `<new-realm-name>-realm-export.json` by default (override w
    realm id.
 
 `cloneRealm` returns `{ realm, summary }`, where `summary = { uuidsReplaced, secretsRemoved,
-oldRealmName, newRealmName }`.
+secretsRemaining, oldRealmName, newRealmName }`. `secretsRemaining` lists paths of secret-like
+fields (`secret`, `password`, `clientSecret`, `bindCredential`, `privateKey`, `secretData`) that
+still hold plaintext; `${vault.*}` references are not reported.
 
 ## Invariants — do not break these
 
