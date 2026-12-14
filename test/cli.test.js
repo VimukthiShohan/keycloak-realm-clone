@@ -68,3 +68,18 @@ test("--help and --version exit 0", () => {
   assert.equal(v.code, 0);
   assert.match(v.stdout.trim(), /^\d+\.\d+\.\d+$/);
 });
+
+test("re-running overwrites an existing output", () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "krc-"));
+  const out = path.join(dir, "out.json");
+  fs.writeFileSync(out, "old");
+  assert.equal(run([fixture, "x", "-o", out]).code, 0);
+  assert.equal(JSON.parse(fs.readFileSync(out, "utf8")).realm, "x");
+});
+
+test("exits 2 with a clean error when the output cannot be written", () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "krc-"));
+  const res = run([fixture, "x", "-o", path.join(dir, "missing", "out.json")]);
+  assert.equal(res.code, 2);
+  assert.match(res.stderr, /cannot write/);
+});

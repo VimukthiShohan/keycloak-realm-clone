@@ -42,6 +42,30 @@ const removeMaskedSecrets = (obj, pathStr, removed) => {
   }
 };
 
+const SECRET_KEYS = new Set([
+  "secret",
+  "password",
+  "clientSecret",
+  "bindCredential",
+  "privateKey",
+  "secretData",
+]);
+
+// Finds secret-like fields that still hold a non-empty plaintext value (not masked, not a
+// ${vault.*} reference).
+const findPlainSecrets = (obj, pathStr, found) => {
+  if (Array.isArray(obj)) obj.forEach((v, i) => findPlainSecrets(v, `${pathStr}[${i}]`, found));
+  else if (obj && typeof obj === "object") {
+    for (const [key, val] of Object.entries(obj)) {
+      const childPath = pathStr ? `${pathStr}.${key}` : key;
+      const scalar = Array.isArray(val) && val.length === 1 ? val[0] : val;
+      const isPlain = typeof scalar === "string" && scalar !== "" && !scalar.startsWith("${vault.");
+      if (SECRET_KEYS.has(key) && isPlain) found.push(childPath);
+      else findPlainSecrets(val, childPath, found);
+    }
+  }
+};
+
 const replaceUUIDs = (obj, uuidMap) => {
   if (Array.isArray(obj)) {
     obj.forEach((item, i) => {
@@ -75,16 +99,16 @@ const renameRealm = (realm, oldName, newName) => {
   realm.realm = newName;
   const namePattern = new RegExp(escapeRegExp(oldName), "gi");
   for (const field of ["displayName", "displayNameHtml"]) {
-    if (typeof realm[field] === "string") realm[field] = realm[field].replace(namePattern, newName);
+    if (typeof realm[field] === "string") realm[field] = realm[field].replace(namePattern, () => newName);
   }
   const oldDefaultRole = `default-roles-${oldName}`;
   const newDefaultRole = `default-roles-${newName}`;
   if (realm.defaultRole && realm.defaultRole.name) {
-    realm.defaultRole.name = realm.defaultRole.name.replace(oldDefaultRole, newDefaultRole);
+    realm.defaultRole.name = realm.defaultRole.name.replace(oldDefaultRole, () => newDefaultRole);
   }
   if (realm.roles && Array.isArray(realm.roles.realm)) {
     for (const role of realm.roles.realm) {
-      if (role.name) role.name = role.name.replace(oldDefaultRole, newDefaultRole);
+      if (role.name) role.name = role.name.replace(oldDefaultRole, () => newDefaultRole);
     }
   }
   if (Array.isArray(realm.clients)) {
@@ -118,12 +142,15 @@ const cloneRealm = (realmJson, { newRealmName, oldRealmName } = {}) => {
   replaceUUIDs(realm, uuidMap);
   realm.id = uuidMap.get(oldRealmId);
   fixContainerIds(realm, oldRealmId, realm.id);
+  const secretsRemaining = [];
+  findPlainSecrets(realm, "", secretsRemaining);
 
   return {
     realm,
     summary: {
       uuidsReplaced: uuidMap.size,
       secretsRemoved,
+      secretsRemaining,
       oldRealmName: oldName,
       newRealmName,
     },

@@ -126,6 +126,7 @@ const { realm, summary } = cloneRealm(exportJson, {
 // summary = {
 //   uuidsReplaced: 133,
 //   secretsRemoved: ["clients[2].secret", "identityProviders[0].config.clientSecret"],
+//   secretsRemaining: ["components.org.keycloak.keys.KeyProvider[0].config.privateKey"],
 //   oldRealmName: "myrealm",
 //   newRealmName: "myrealm-dev",
 // }

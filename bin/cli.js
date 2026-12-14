@@ -72,9 +72,18 @@ const main = () => {
     for (const p of summary.secretsRemoved) console.log(`  - ${p}`);
   }
 
+  if (summary.secretsRemaining.length) {
+    console.warn("WARNING: plaintext secrets remain in the output (handle the file securely):");
+    for (const p of summary.secretsRemaining) console.warn(`  - ${p}`);
+  }
+
   if (opts.dryRun) return console.log("Dry run: no file written.");
 
-  fs.writeFileSync(outputFile, JSON.stringify(realm, null, 2), "utf8");
+  try {
+    fs.writeFileSync(outputFile, JSON.stringify(realm, null, 2), "utf8");
+  } catch (e) {
+    fail(2, `cannot write ${outputFile}: ${e.message}`);
+  }
   console.log(`Wrote ${outputFile}`);
   console.log("\nNext steps:");
   console.log("1. Import the new realm JSON in the Keycloak Admin Console");
