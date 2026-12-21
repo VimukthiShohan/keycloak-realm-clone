@@ -1,6 +1,6 @@
 const test = require("node:test");
 const assert = require("node:assert/strict");
-const { execFileSync } = require("child_process");
+const { execFileSync, spawnSync } = require("child_process");
 const fs = require("fs");
 const os = require("os");
 const path = require("path");
@@ -82,4 +82,18 @@ test("exits 2 with a clean error when the output cannot be written", () => {
   const res = run([fixture, "x", "-o", path.join(dir, "missing", "out.json")]);
   assert.equal(res.code, 2);
   assert.match(res.stderr, /cannot write/);
+});
+
+test("caps remaining-secret warnings at 20 paths", () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "krc-"));
+  const input = path.join(dir, "in.json");
+  const realm = JSON.parse(fs.readFileSync(fixture, "utf8"));
+  for (let i = 0; i < 23; i++) {
+    realm.users.push({ username: `u${i}`, credentials: [{ type: "password", secretData: "s" }] });
+  }
+  fs.writeFileSync(input, JSON.stringify(realm));
+  const res = spawnSync("node", [cli, input, "x", "--dry-run"], { encoding: "utf8" });
+  assert.equal(res.status, 0);
+  assert.equal(res.stderr.split("\n").filter((l) => l.startsWith("  - ")).length, 20);
+  assert.ok(res.stderr.includes("…and 3 more"));
 });
