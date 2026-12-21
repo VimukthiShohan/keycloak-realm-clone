@@ -109,7 +109,7 @@ Types: feat, fix, docs, refactor, test, chore, perf, ci. Branch patterns:`feat/`
 
 **Commit generation rules (Claude Code):**
 
-- The user generates every commit by running `/pc:commit` manually. Do not run `git commit` yourself — stage changes only and hand off.
+- Commits are made with `/flow:commit`, which applies the saved house style; `/flow:execute` commits once per task after its review.
 - Never add `Co-Authored-By: Claude` (or any AI co-author trailer) to commit messages.
 - Keep the subject line ≤ **100** characters, with a blank line before any body; wrap body lines at 100 too.
 
