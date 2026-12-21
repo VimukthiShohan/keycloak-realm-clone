@@ -13,6 +13,8 @@ Options:
   -h, --help            Show this help
   -v, --version         Show version`;
 
+const MAX_SECRET_WARNINGS = 20;
+
 const fail = (code, message) => {
   console.error(`Error: ${message}`);
   if (code === 1) console.error(`\n${USAGE}`);
@@ -74,7 +76,12 @@ const main = () => {
 
   if (summary.secretsRemaining.length) {
     console.warn("WARNING: plaintext secrets remain in the output (handle the file securely):");
-    for (const p of summary.secretsRemaining) console.warn(`  - ${p}`);
+    // capped so thousands of user credentials don't bury the rest of the output
+    for (const p of summary.secretsRemaining.slice(0, MAX_SECRET_WARNINGS)) {
+      console.warn(`  - ${p}`);
+    }
+    const more = summary.secretsRemaining.length - MAX_SECRET_WARNINGS;
+    if (more > 0) console.warn(`  …and ${more} more`);
   }
 
   if (opts.dryRun) return console.log("Dry run: no file written.");
