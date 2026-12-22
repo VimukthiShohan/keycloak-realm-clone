@@ -93,8 +93,10 @@ still hold plaintext; `${vault.*}` references are not reported.
 
 ## Known Quirks / Gotchas
 
-- `renameRealm` builds `new RegExp(escapeRegExp(oldName), "gi")` — the old realm name is escaped
-  before use, so regex metacharacters in realm names are handled safely.
+- `renameRealm` escapes the old realm name (regex metacharacters are safe) and matches it in
+  `displayName`/`displayNameHtml` only as a whole word, case-insensitively: letters, marks, digits
+  (Unicode), `_` and `-` count as word characters, so `Developer` and `dev-team` survive a `dev`
+  rename.
 - README examples use a generic `myrealm` name; treat any specific counts (UUIDs replaced, etc.)
   as illustrative, not as current state.
 
