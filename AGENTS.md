@@ -73,10 +73,12 @@ Output is written to `<new-realm-name>-realm-export.json` by default (override w
 6. The top-level realm `id` is set to the new UUID.
 7. `fixKindRefs` then `fixIdRefs` — lookup only, neither allocates. `fixKindRefs` follows the
    id-or-name positions (authorization resource `owner.id`, policy `resources` / `scopes` /
-   `policies`, `scopeMappings[].roles`) only when the value is the old id of an entity of the
-   expected kind. `fixIdRefs` replaces mapped values under `id` / `_id` / `internalId`,
-   `containerId` / `parentId` / `federationLink` and in `authenticationFlowBindingOverrides`;
-   storage ids keep their shape, only a non-UUID component segment follows. It does not descend
+   `policies`, `scopeMappings[].roles` — realm roles only) only when the value is the old id of
+   an entity of the expected kind. `fixIdRefs` replaces mapped values under `id` / `_id` /
+   `internalId`, `containerId` / `parentId` / `federationLink` and in
+   `authenticationFlowBindingOverrides`, exact match first. Storage ids (user ids: at those
+   positions and `owner.id` only) keep their shape; only a non-UUID component segment naming a
+   component the export defines (`components.*[]`) follows. It does not descend
    into data maps, catches a `containerId` still equal to the old realm id, and returns the
    non-UUID ids it replaced at definitions.
 

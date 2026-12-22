@@ -72,7 +72,7 @@ input file.
 - Non-UUID IDs (hand-written exports, e.g. `"id": "my-role"`) get fresh UUIDs too; their
   references follow at ID positions (`containerId`, `parentId`, `federationLink`, flow binding
   overrides, authorization `owner` / policy `resources` / `scopes` / `policies`, `scopeMappings`
-  roles, the component part of `f:<component>:<external>` storage IDs) and are listed in the
+  realm roles, the component part of `f:<component>:<external>` storage IDs) and are listed in the
   output
 - Client `redirectUris`, `baseUrl`, `adminUrl`, `rootUrl`, `post.logout.redirect.uris`
   (`/realms/<old>/` → `/realms/<new>/`, `/admin/<old>/console/` → `/admin/<new>/console/`)
@@ -131,9 +131,9 @@ input file.
 5. A final lookup-only pass replaces what is left by position: non-UUID IDs at their definitions,
    ID references (`containerId`, `parentId`, `federationLink`, flow binding overrides, the
    component part of storage IDs), and ID-or-name positions (authorization `owner.id`, policy
-   `resources` / `scopes` / `policies`, `scopeMappings` roles) only when the value is the old ID
-   of an entity of the expected kind. It also fixes any `containerId` still pointing at the old
-   realm ID.
+   `resources` / `scopes` / `policies`, `scopeMappings` realm roles) only when the value is the
+   old ID of an entity of the expected kind. It also fixes any `containerId` still pointing at the
+   old realm ID.
 
 ## Library usage
 

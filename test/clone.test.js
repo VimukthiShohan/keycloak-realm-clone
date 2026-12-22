@@ -744,3 +744,70 @@ test("a storage id whose component the export does not define is unchanged and n
     assert.deepEqual(summary.nonUuidIds, ["u1", "c1", "res-1", "res-2"], m);
   }
 });
+
+test("a client-role id in scopeMappings roles is left unchanged", () => {
+  for (const rewriteAllUuids of [false, true]) {
+    const input = {
+      id: "hw",
+      realm: "hw",
+      // Keycloak resolves only realm roles by id here; "admin" maps the realm role named admin
+      roles: { realm: [{ id: "realm-admin", name: "admin" }], client: { app: [{ id: "admin", name: "admin", containerId: "c1" }] } },
+      clients: [{ id: "c1", clientId: "app" }],
+      scopeMappings: [{ client: "app", roles: ["admin"] }],
+    };
+    const { realm } = cloneRealm(input, { newRealmName: "hw-dev", rewriteAllUuids });
+    assert.deepEqual(realm.scopeMappings[0].roles, ["admin"], `mode ${rewriteAllUuids}`);
+  }
+});
+
+test("a storage-shaped name at a pure kind position is a name", () => {
+  for (const rewriteAllUuids of [false, true]) {
+    const input = {
+      id: "hw",
+      realm: "hw",
+      components: { "org.keycloak.storage.UserStorageProvider": [{ id: "corp", name: "corp", providerId: "ldap" }] },
+      federatedUsers: [{ id: "f:corp:bob" }],
+      scopeMappings: [{ client: "app", roles: ["f:corp:x"] }],
+      clients: [{
+        id: "c1",
+        clientId: "app",
+        authorizationSettings: {
+          resources: [{ _id: "res-1", name: "f:corp:invoice" }],
+          scopes: [{ id: "s1", name: "f:corp:read" }],
+          policies: [{ id: "p1", name: "f:corp:p", resources: ["f:corp:invoice"], scopes: ["f:corp:read"], policies: ["f:corp:p"] }],
+        },
+      }],
+    };
+    const { realm } = cloneRealm(input, { newRealmName: "hw-dev", rewriteAllUuids });
+    const m = `mode ${rewriteAllUuids}`;
+    const comp = realm.components["org.keycloak.storage.UserStorageProvider"][0];
+    const p = realm.clients[0].authorizationSettings.policies[0];
+    assert.equal(realm.federatedUsers[0].id, `f:${comp.id}:bob`, m); // a user position still follows
+    assert.deepEqual([p.resources, p.scopes, p.policies], [["f:corp:invoice"], ["f:corp:read"], ["f:corp:p"]], m);
+    assert.deepEqual(realm.scopeMappings[0].roles, ["f:corp:x"], m);
+  }
+});
+
+test("a storage id component segment follows only an export-defined component", () => {
+  for (const rewriteAllUuids of [false, true]) {
+    const input = {
+      id: "hw",
+      realm: "hw",
+      roles: { realm: [{ id: "ldap", name: "ldap" }] }, // in the map, but not a component
+      federatedUsers: [{ id: "f:ldap:bob" }],
+      clients: [{ id: "c1", clientId: "app", authorizationSettings: { resources: [{ _id: "res-1", name: "a", owner: { id: "f:ldap:bob" } }] } }],
+    };
+    const { realm } = cloneRealm(input, { newRealmName: "hw-dev", rewriteAllUuids });
+    const m = `mode ${rewriteAllUuids}`;
+    assert.equal(realm.federatedUsers[0].id, "f:ldap:bob", m);
+    assert.equal(realm.clients[0].authorizationSettings.resources[0].owner.id, "f:ldap:bob", m);
+  }
+});
+
+test("a storage-shaped realm id is followed at containerId", () => {
+  for (const rewriteAllUuids of [false, true]) {
+    const input = { id: "f:east:qa", realm: "hw", roles: { realm: [{ id: "r", name: "r", containerId: "f:east:qa" }] } };
+    const { realm } = cloneRealm(input, { newRealmName: "hw-dev", rewriteAllUuids });
+    assert.equal(realm.roles.realm[0].containerId, realm.id, `mode ${rewriteAllUuids}`);
+  }
+});
