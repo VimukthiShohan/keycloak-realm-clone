@@ -10,6 +10,7 @@ Options:
   -o, --output <file>   Output path (default: <new-realm-name>-realm-export.json)
   --old-name <name>     Override auto-detected source realm name
   --dry-run             Print change summary, write nothing
+  --rewrite-all-uuids   Rewrite every UUID-shaped value, not only Keycloak IDs
   -h, --help            Show this help
   -v, --version         Show version`;
 
@@ -22,7 +23,13 @@ const fail = (code, message) => {
 };
 
 const parseArgs = (argv) => {
-  const opts = { positional: [], output: null, oldName: null, dryRun: false };
+  const opts = {
+    positional: [],
+    output: null,
+    oldName: null,
+    dryRun: false,
+    rewriteAllUuids: false,
+  };
   for (let i = 0; i < argv.length; i++) {
     const arg = argv[i];
     if (arg === "-h" || arg === "--help") return { help: true };
@@ -34,6 +41,7 @@ const parseArgs = (argv) => {
       opts.oldName = argv[++i];
       if (!opts.oldName || opts.oldName.startsWith("-")) fail(1, "--old-name requires a value");
     } else if (arg === "--dry-run") opts.dryRun = true;
+    else if (arg === "--rewrite-all-uuids") opts.rewriteAllUuids = true;
     else if (arg.startsWith("-")) fail(1, `unknown option: ${arg}`);
     else opts.positional.push(arg);
   }
@@ -56,7 +64,11 @@ const main = () => {
 
   let result;
   try {
-    result = cloneRealm(input, { newRealmName, oldRealmName: opts.oldName || undefined });
+    result = cloneRealm(input, {
+      newRealmName,
+      oldRealmName: opts.oldName || undefined,
+      rewriteAllUuids: opts.rewriteAllUuids,
+    });
   } catch (e) {
     fail(2, e.message);
   }
