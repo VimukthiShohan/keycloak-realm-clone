@@ -73,14 +73,35 @@ const ID_KEYS = new Set(["id", "_id", "internalId"]);
 // Caller-owned data maps: an "id" key inside one is not a row ID.
 const DATA_MAP_KEYS = new Set(["config", "attributes", "configuration", "smtpServer", "localizationTexts"]);
 
-// Maps every UUID the export defines as a Keycloak ID to a fresh one.
-const collectIds = (obj, uuidMap) => {
+const REF_KEYS = new Set(["containerId", "parentId", "federationLink"]);
+const STORAGE_ID_RE = /^f:([^:]+):/;
+const isStorageId = (v) => typeof v === "string" && STORAGE_ID_RE.test(v);
+const arr = (v) => (Array.isArray(v) ? v : []);
+
+// A storage id (a user id) keeps its shape: only a non-UUID component segment naming a component
+// the export defines follows the map (a UUID-shaped one was already handled by replaceUUIDs).
+const followStorage = (v, uuidMap, components) =>
+  v.replace(STORAGE_ID_RE, (m, c) => (!isUUID(c) && components.has(c) && uuidMap.has(c) ? `f:${uuidMap.get(c)}:` : m));
+// An id-or-name value follows only when it is the old id of an entity of the expected kind.
+const follow = (v, uuidMap, kind) => (kind.has(v) && uuidMap.has(v) ? uuidMap.get(v) : v);
+
+// An id definition: a non-empty string under ID_KEYS. Storage ids and a non-UUID owner.id
+// (a username or id, resolved by kind) are references, not definitions.
+const isIdDef = (key, val, parentKey) =>
+  ID_KEYS.has(key) &&
+  typeof val === "string" &&
+  val !== "" &&
+  !STORAGE_ID_RE.test(val) &&
+  (isUUID(val) || !(key === "id" && parentKey === "owner"));
+
+// Maps every ID the export defines (UUID-shaped or not) to a fresh UUID.
+const collectIds = (obj, uuidMap, parentKey) => {
   if (Array.isArray(obj)) obj.forEach((item) => collectIds(item, uuidMap));
   else if (obj && typeof obj === "object") {
     for (const [key, val] of Object.entries(obj)) {
-      if (ID_KEYS.has(key) && isUUID(val)) {
+      if (isIdDef(key, val, parentKey)) {
         if (!uuidMap.has(val)) uuidMap.set(val, crypto.randomUUID());
-      } else if (!(DATA_MAP_KEYS.has(key) && !Array.isArray(val))) collectIds(val, uuidMap);
+      } else if (!(DATA_MAP_KEYS.has(key) && !Array.isArray(val))) collectIds(val, uuidMap, key);
     }
   }
 };
@@ -109,12 +130,50 @@ const replaceUUIDs = (obj, uuidMap, rewriteAll, known, underConfig = false) => {
   }
 };
 
-const fixContainerIds = (obj, oldRealmId, newRealmId) => {
-  if (Array.isArray(obj)) obj.forEach((item) => fixContainerIds(item, oldRealmId, newRealmId));
+// Lookup only: rewrites definitions and pure id references the map holds (non-UUID ids, the old
+// realm id). Returns the non-UUID ids replaced at definitions, in document order, each once.
+const fixIdRefs = (obj, uuidMap, components, replaced = new Set(), parentKey) => {
+  if (Array.isArray(obj)) obj.forEach((item) => fixIdRefs(item, uuidMap, components, replaced));
   else if (obj && typeof obj === "object") {
-    for (const key of Object.keys(obj)) {
-      if (key === "containerId" && obj[key] === oldRealmId) obj[key] = newRealmId;
-      else if (typeof obj[key] === "object") fixContainerIds(obj[key], oldRealmId, newRealmId);
+    for (const [key, val] of Object.entries(obj)) {
+      const def = isIdDef(key, val, parentKey);
+      const ref = REF_KEYS.has(key) || parentKey === "authenticationFlowBindingOverrides";
+      if ((def || ref) && uuidMap.has(val)) {
+        obj[key] = uuidMap.get(val);
+        if (def && !isUUID(val)) replaced.add(val); // Set keeps first-insertion (document) order
+      } else if ((ref || ID_KEYS.has(key)) && isStorageId(val)) obj[key] = followStorage(val, uuidMap, components);
+      else if (!(DATA_MAP_KEYS.has(key) && !Array.isArray(val))) fixIdRefs(val, uuidMap, components, replaced, key);
+    }
+  }
+  return replaced;
+};
+
+// Id-or-name positions (spec §4.2): a value follows only when it is the old id of an entity of the
+// expected kind. Runs before fixIdRefs, so the kind sets still hold the old non-UUID ids.
+// ponytail: only positions verified on Keycloak 26.5.7 are followed, not the JSON-string forms in
+// policy config; add a position when Keycloak resolves another one by id.
+const fixKindRefs = (realm, uuidMap, components) => {
+  const ids = (list, key = "id") => new Set(list.map((e) => e?.[key]));
+  const followAll = (list, kind) => list.map((v) => follow(v, uuidMap, kind));
+  const users = ids([...arr(realm.users), ...arr(realm.federatedUsers)]);
+  const roles = ids(arr(realm.roles?.realm)); // Keycloak resolves only realm roles by id here
+  for (const m of arr(realm.scopeMappings)) if (Array.isArray(m?.roles)) m.roles = followAll(m.roles, roles);
+  for (const client of arr(realm.clients)) {
+    const az = client?.authorizationSettings;
+    if (!az) continue;
+    const kinds = {
+      resources: ids(arr(az.resources), "_id"),
+      scopes: ids(arr(az.scopes)),
+      policies: ids(arr(az.policies)),
+    };
+    for (const r of arr(az.resources)) {
+      const o = r?.owner?.id;
+      if (typeof o !== "string") continue;
+      if (isStorageId(o)) r.owner.id = followStorage(o, uuidMap, components);
+      else if ((users.has(o) || o === client.id) && uuidMap.has(o)) r.owner.id = uuidMap.get(o);
+    }
+    for (const p of arr(az.policies)) {
+      for (const k in kinds) if (Array.isArray(p?.[k])) p[k] = followAll(p[k], kinds[k]);
     }
   }
 };
@@ -176,7 +235,10 @@ const cloneRealm = (realmJson, { newRealmName, oldRealmName, rewriteAllUuids = f
   const known = new Map(uuidMap); // export-defined IDs only, before rewrite-all allocates
   replaceUUIDs(realm, uuidMap, rewriteAllUuids, known);
   realm.id = uuidMap.get(oldRealmId);
-  fixContainerIds(realm, oldRealmId, realm.id);
+  // read before fixIdRefs rewrites them; non-UUID component ids are still the old ones here
+  const components = new Set(Object.values(realm.components ?? {}).flatMap(arr).map((c) => c?.id));
+  fixKindRefs(realm, uuidMap, components);
+  const nonUuidIds = [...fixIdRefs(realm, uuidMap, components)].filter((v) => v !== oldRealmId);
   const secretsRemaining = [];
   findPlainSecrets(realm, "", secretsRemaining);
 
@@ -184,6 +246,7 @@ const cloneRealm = (realmJson, { newRealmName, oldRealmName, rewriteAllUuids = f
     realm,
     summary: {
       uuidsReplaced: uuidMap.size,
+      nonUuidIds,
       secretsRemoved,
       secretsRemaining,
       oldRealmName: oldName,

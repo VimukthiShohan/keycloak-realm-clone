@@ -127,3 +127,22 @@ test("--rewrite-all-uuids", () => {
 
   assert.ok(run(["--help"]).stdout.includes("--rewrite-all-uuids"));
 });
+
+test("lists replaced non-UUID ids", () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "krc-"));
+  const input = path.join(dir, "in.json");
+  const header = "Non-UUID IDs replaced with fresh UUIDs (check config values that reference them):";
+  const roles = [{ id: "my-role", name: "my-role" }];
+  fs.writeFileSync(input, JSON.stringify({ id: "hw", realm: "hw", roles: { realm: roles } }));
+  const one = run([input, "hw-dev", "--dry-run"]);
+  assert.equal(one.code, 0);
+  assert.ok(one.stdout.includes(`UUIDs replaced: 2\n${header}\n  - my-role\n`));
+
+  for (let i = 0; i < 22; i++) roles.push({ id: `r${i}`, name: `r${i}` });
+  fs.writeFileSync(input, JSON.stringify({ id: "hw", realm: "hw", roles: { realm: roles } }));
+  const many = run([input, "hw-dev", "--dry-run"]);
+  assert.equal(many.stdout.split("\n").filter((l) => l.startsWith("  - ")).length, 20);
+  assert.ok(many.stdout.includes("  …and 3 more"));
+
+  assert.ok(!run([fixture, "x", "--dry-run"]).stdout.includes(header));
+});

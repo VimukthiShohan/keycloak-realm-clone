@@ -81,6 +81,12 @@ const main = () => {
 
   console.log(`Cloning realm "${summary.oldRealmName}" -> "${summary.newRealmName}"`);
   console.log(`UUIDs replaced: ${summary.uuidsReplaced}`);
+  if (summary.nonUuidIds.length) {
+    console.log("Non-UUID IDs replaced with fresh UUIDs (check config values that reference them):");
+    for (const v of summary.nonUuidIds.slice(0, MAX_SECRET_WARNINGS)) console.log(`  - ${v}`);
+    const more = summary.nonUuidIds.length - MAX_SECRET_WARNINGS;
+    if (more > 0) console.log(`  …and ${more} more`);
+  }
   if (summary.secretsRemoved.length) {
     console.log("Masked secrets removed (reconfigure after import):");
     for (const p of summary.secretsRemoved) console.log(`  - ${p}`);
