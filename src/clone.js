@@ -131,14 +131,21 @@ const renameRealm = (realm, oldName, newName) => {
   }
   renameStrings(realm, `default-roles-${oldName.toLowerCase()}`, `default-roles-${newName.toLowerCase()}`);
   if (Array.isArray(realm.clients)) {
-    const oldPath = `/realms/${oldName}/`;
-    const newPath = `/realms/${newName}/`;
+    const pairs = [
+      [`/realms/${oldName}/`, `/realms/${newName}/`],
+      [`/admin/${oldName}/console/`, `/admin/${newName}/console/`],
+    ];
+    const rewrite = (s) => pairs.reduce((acc, [from, to]) => acc.split(from).join(to), s);
     for (const client of realm.clients) {
       if (Array.isArray(client.redirectUris)) {
-        client.redirectUris = client.redirectUris.map((uri) => uri.split(oldPath).join(newPath));
+        client.redirectUris = client.redirectUris.map(rewrite);
       }
-      for (const field of ["baseUrl", "adminUrl"]) {
-        if (typeof client[field] === "string") client[field] = client[field].split(oldPath).join(newPath);
+      for (const field of ["baseUrl", "adminUrl", "rootUrl"]) {
+        if (typeof client[field] === "string") client[field] = rewrite(client[field]);
+      }
+      const attrs = client.attributes;
+      if (attrs && typeof attrs["post.logout.redirect.uris"] === "string") {
+        attrs["post.logout.redirect.uris"] = rewrite(attrs["post.logout.redirect.uris"]);
       }
     }
   }
