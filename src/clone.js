@@ -125,7 +125,7 @@ const renameStrings = (obj, from, to) => {
 
 const renameRealm = (realm, oldName, newName) => {
   realm.realm = newName;
-  const namePattern = new RegExp(escapeRegExp(oldName), "gi");
+  const namePattern = new RegExp(`(?<![\\p{L}\\p{M}\\p{N}_-])${escapeRegExp(oldName)}(?![\\p{L}\\p{M}\\p{N}_-])`, "giu");
   for (const field of ["displayName", "displayNameHtml"]) {
     if (typeof realm[field] === "string") realm[field] = realm[field].replace(namePattern, () => newName);
   }

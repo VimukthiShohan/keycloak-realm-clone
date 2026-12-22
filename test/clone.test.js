@@ -65,6 +65,18 @@ test("realm name with regex metacharacters does not corrupt output", () => {
   assert.equal(realm.displayName, "my-dev portal (myArealm untouched)");
 });
 
+test("realm name is renamed only as a whole word in displayName", () => {
+  const rename = (oldName, newName, field, value) =>
+    cloneRealm({ id: "11111111-1111-4111-8111-111111111111", realm: oldName, [field]: value }, { newRealmName: newName }).realm[field];
+  assert.equal(rename("dev", "prod", "displayName", "Developer Portal"), "Developer Portal");
+  assert.equal(rename("dev", "prod", "displayNameHtml", "<b>Developer</b> dev"), "<b>Developer</b> prod");
+  assert.equal(rename("dev", "prod", "displayName", "dev-team portal"), "dev-team portal");
+  assert.equal(rename("myrealm", "myrealm-dev", "displayName", "myrealm-staging"), "myrealm-staging");
+  assert.equal(rename("caf", "bar", "displayName", "café caf"), "café bar");
+  assert.equal(rename("cafe", "bar", "displayName", "café cafe"), "café bar");
+  assert.equal(rename("dev", "prod", "displayName", "Dev Portal (dev)"), "prod Portal (prod)");
+});
+
 test("deletes all masked secrets and reports them", () => {
   const { realm, summary } = cloneRealm(load(), { newRealmName: "myrealm-dev" });
   assert.ok(!("secret" in realm.clients[0]));
