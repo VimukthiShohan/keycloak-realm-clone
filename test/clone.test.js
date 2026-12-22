@@ -140,3 +140,32 @@ test("does not report vault references as remaining secrets", () => {
   const { summary } = cloneRealm(input, { newRealmName: "x" });
   assert.ok(!summary.secretsRemaining.some((p) => p.startsWith("identityProviders")));
 });
+
+test("renames every reference to the lowercased default role", () => {
+  const input = load();
+  const old = "default-roles-myrealm";
+  input.realm = "MyRealm";
+  input.roles.realm[1].composites = { realm: [old] };
+  input.roles.realm.push({ name: `${old}-legacy` });
+  input.roles.client.account[0].composites = { realm: [old] };
+  input.users = [{ username: "u", realmRoles: [old] }];
+  input.groups = [{ name: "g", realmRoles: [old], subGroups: [{ name: "s", realmRoles: [old] }] }];
+  input.scopeMappings = [{ client: "account", roles: [old] }];
+  input.clients[0].authorizationSettings = {
+    policies: [{ name: "p", config: { roles: `[{"id":"${old}","required":false}]` } }],
+  };
+  const { realm } = cloneRealm(input, { newRealmName: "NewRealm" });
+  const neu = "default-roles-newrealm";
+  assert.equal(realm.defaultRole.name, neu);
+  assert.equal(realm.roles.realm[0].name, neu);
+  assert.equal(realm.roles.realm[1].composites.realm[0], neu);
+  assert.equal(realm.roles.client.account[0].composites.realm[0], neu);
+  assert.equal(realm.users[0].realmRoles[0], neu);
+  assert.equal(realm.groups[0].realmRoles[0], neu);
+  assert.equal(realm.groups[0].subGroups[0].realmRoles[0], neu);
+  assert.equal(realm.scopeMappings[0].roles[0], neu);
+  assert.ok(realm.clients[0].authorizationSettings.policies[0].config.roles.includes(`"${neu}"`));
+  assert.equal(realm.roles.realm[2].name, `${old}-legacy`);
+  realm.roles.realm.splice(2, 1);
+  assert.ok(!JSON.stringify(realm).includes(old));
+});
