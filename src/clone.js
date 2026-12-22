@@ -95,22 +95,24 @@ const fixContainerIds = (obj, oldRealmId, newRealmId) => {
   }
 };
 
+// Exact-match rename; the quoted form also covers JSON-encoded strings (policy config.roles).
+const renameStrings = (obj, from, to) => {
+  if (!obj || typeof obj !== "object") return;
+  for (const key of Object.keys(obj)) {
+    const value = obj[key];
+    if (value === from) obj[key] = to;
+    else if (typeof value === "string") obj[key] = value.split(`"${from}"`).join(`"${to}"`);
+    else renameStrings(value, from, to);
+  }
+};
+
 const renameRealm = (realm, oldName, newName) => {
   realm.realm = newName;
   const namePattern = new RegExp(escapeRegExp(oldName), "gi");
   for (const field of ["displayName", "displayNameHtml"]) {
     if (typeof realm[field] === "string") realm[field] = realm[field].replace(namePattern, () => newName);
   }
-  const oldDefaultRole = `default-roles-${oldName}`;
-  const newDefaultRole = `default-roles-${newName}`;
-  if (realm.defaultRole && realm.defaultRole.name) {
-    realm.defaultRole.name = realm.defaultRole.name.replace(oldDefaultRole, () => newDefaultRole);
-  }
-  if (realm.roles && Array.isArray(realm.roles.realm)) {
-    for (const role of realm.roles.realm) {
-      if (role.name) role.name = role.name.replace(oldDefaultRole, () => newDefaultRole);
-    }
-  }
+  renameStrings(realm, `default-roles-${oldName.toLowerCase()}`, `default-roles-${newName.toLowerCase()}`);
   if (Array.isArray(realm.clients)) {
     const oldPath = `/realms/${oldName}/`;
     const newPath = `/realms/${newName}/`;
