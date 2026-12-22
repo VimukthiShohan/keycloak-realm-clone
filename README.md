@@ -69,7 +69,8 @@ input file.
 - All role IDs, container references, client IDs (internal UUIDs), user IDs, service account
   references, protocol mapper IDs, component IDs, authentication flow IDs — every UUID the export
   defines as an ID, and every exact reference to it, remapped consistently
-- Client `redirectUris`, `baseUrl`, `adminUrl` (`/realms/<old>/` → `/realms/<new>/`)
+- Client `redirectUris`, `baseUrl`, `adminUrl`, `rootUrl`, `post.logout.redirect.uris`
+  (`/realms/<old>/` → `/realms/<new>/`, `/admin/<old>/console/` → `/admin/<new>/console/`)
 - Masked client secrets, identity provider `clientSecret`, and LDAP `bindCredential` values
   (`**********`) are deleted so Keycloak regenerates them on import
 
@@ -105,7 +106,8 @@ input file.
 
 1. The old realm ID is captured and pre-mapped to a fresh UUID in an old→new UUID map.
 2. The realm is renamed: `realm`, `displayName`/`displayNameHtml`, `default-roles-<realm>` names,
-   and client `redirectUris`/`baseUrl`/`adminUrl` are rewritten from the old to the new realm name.
+   and client `redirectUris`/`baseUrl`/`adminUrl`/`rootUrl`/`post.logout.redirect.uris` are
+   rewritten from the old to the new realm name (`/realms/<old>/` and `/admin/<old>/console/`).
 3. Masked secrets (`**********`) are deleted wherever they appear — client secrets, identity
    provider secrets, LDAP bind credentials.
 4. Every UUID-shaped string directly under an `id`, `_id` or `internalId` key (outside `config`,

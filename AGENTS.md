@@ -52,8 +52,9 @@ Output is written to `<new-realm-name>-realm-export.json` by default (override w
    UUIDs is created per call.
 2. The old realm `id` is captured and pre-mapped to a fresh UUID.
 3. `renameRealm` — renames the realm, rewrites `displayName`/`displayNameHtml`,
-   `default-roles-<realm>` role names, and client `redirectUris`/`baseUrl`/`adminUrl`
-   (`/realms/<old>/` → `/realms/<new>/`).
+   `default-roles-<realm>` role names, and client `redirectUris`/`baseUrl`/`adminUrl`/`rootUrl`/
+   `attributes["post.logout.redirect.uris"]` (`/realms/<old>/` → `/realms/<new>/`,
+   `/admin/<old>/console/` → `/admin/<new>/console/`).
 4. `removeMaskedSecrets` — deletes masked values (`"**********"`) wherever found (client secrets,
    identity provider `clientSecret`, LDAP `bindCredential`) so Keycloak regenerates them on import.
 5. `collectIds` then `replaceUUIDs` — `collectIds` maps every UUID-shaped string directly under

@@ -303,3 +303,44 @@ test("a realm id that is not a UUID never leaks into other values", () => {
     assert.notEqual(realm.id, "ldap");
   }
 });
+
+test("admin console URLs, rootUrl and post-logout redirect URIs get the new realm name", () => {
+  const input = {
+    realm: "myrealm",
+    id: "00000000-0000-4000-8000-000000000001",
+    clients: [
+      {
+        clientId: "security-admin-console",
+        rootUrl: "${authAdminUrl}",
+        baseUrl: "/admin/myrealm/console/",
+        redirectUris: ["/admin/myrealm/console/*"],
+        attributes: { "post.logout.redirect.uris": "+" },
+      },
+      {
+        clientId: "app",
+        rootUrl: "https://kc.example.com/realms/myrealm/app/",
+        adminUrl: "https://kc.example.com/admin/myrealm/console/",
+        redirectUris: ["https://app.example.com/cb"],
+        attributes: {
+          "post.logout.redirect.uris":
+            "https://kc.example.com/realms/myrealm/app/bye##https://kc.example.com/admin/myrealm/console/",
+        },
+      },
+      { clientId: "account", baseUrl: "/realms/myrealm/account/" },
+    ],
+  };
+  const { realm } = cloneRealm(input, { newRealmName: "myrealm-dev" });
+  const [sac, app, account] = realm.clients;
+  assert.equal(sac.baseUrl, "/admin/myrealm-dev/console/");
+  assert.deepEqual(sac.redirectUris, ["/admin/myrealm-dev/console/*"]);
+  assert.equal(sac.rootUrl, "${authAdminUrl}");
+  assert.equal(sac.attributes["post.logout.redirect.uris"], "+");
+  assert.equal(app.rootUrl, "https://kc.example.com/realms/myrealm-dev/app/");
+  assert.equal(app.adminUrl, "https://kc.example.com/admin/myrealm-dev/console/");
+  assert.equal(
+    app.attributes["post.logout.redirect.uris"],
+    "https://kc.example.com/realms/myrealm-dev/app/bye##https://kc.example.com/admin/myrealm-dev/console/",
+  );
+  assert.deepEqual(app.redirectUris, ["https://app.example.com/cb"]);
+  assert.equal(account.baseUrl, "/realms/myrealm-dev/account/");
+});
