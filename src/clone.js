@@ -74,7 +74,17 @@ const ID_KEYS = new Set(["id", "_id", "internalId"]);
 const DATA_MAP_KEYS = new Set(["config", "attributes", "configuration", "smtpServer", "localizationTexts"]);
 
 const REF_KEYS = new Set(["containerId", "parentId", "federationLink"]);
-const STORAGE_ID_RE = /^f:[^:]+:/;
+const STORAGE_ID_RE = /^f:([^:]+):/;
+const isStorageId = (v) => typeof v === "string" && STORAGE_ID_RE.test(v);
+const arr = (v) => (Array.isArray(v) ? v : []);
+
+// A storage id keeps its shape: only a non-UUID component segment follows the map (a UUID-shaped
+// one was already handled by replaceUUIDs; in rewrite-all mode the map also holds undefined UUIDs).
+// Anything else is a lookup, limited to `kind` (old ids of the expected entity kind) when given.
+const follow = (v, uuidMap, kind) =>
+  isStorageId(v)
+    ? v.replace(STORAGE_ID_RE, (m, c) => (!isUUID(c) && uuidMap.has(c) ? `f:${uuidMap.get(c)}:` : m))
+    : (!kind || kind.has(v)) && uuidMap.has(v) ? uuidMap.get(v) : v;
 
 // An id definition: a non-empty string under ID_KEYS. Storage ids and a non-UUID owner.id
 // (a username or id, resolved by kind) are references, not definitions.
@@ -129,13 +139,42 @@ const fixIdRefs = (obj, uuidMap, replaced = new Set(), parentKey) => {
     for (const [key, val] of Object.entries(obj)) {
       const def = isIdDef(key, val, parentKey);
       const ref = REF_KEYS.has(key) || parentKey === "authenticationFlowBindingOverrides";
-      if ((def || ref) && uuidMap.has(val)) {
+      if ((ref || ID_KEYS.has(key)) && isStorageId(val)) obj[key] = follow(val, uuidMap);
+      else if ((def || ref) && uuidMap.has(val)) {
         obj[key] = uuidMap.get(val);
         if (def && !isUUID(val)) replaced.add(val); // Set keeps first-insertion (document) order
       } else if (!(DATA_MAP_KEYS.has(key) && !Array.isArray(val))) fixIdRefs(val, uuidMap, replaced, key);
     }
   }
   return replaced;
+};
+
+// Id-or-name positions (spec §4.2): a value follows only when it is the old id of an entity of the
+// expected kind. Runs before fixIdRefs, so the kind sets still hold the old non-UUID ids.
+// ponytail: only positions verified on Keycloak 26.5.7 are followed, not the JSON-string forms in
+// policy config; add a position when Keycloak resolves another one by id.
+const fixKindRefs = (realm, uuidMap) => {
+  const ids = (list, key = "id") => new Set(list.map((e) => e?.[key]));
+  const followAll = (list, kind) => list.map((v) => follow(v, uuidMap, kind));
+  const users = ids([...arr(realm.users), ...arr(realm.federatedUsers)]);
+  const roles = ids([...arr(realm.roles?.realm), ...Object.values(realm.roles?.client ?? {}).flatMap(arr)]);
+  for (const m of arr(realm.scopeMappings)) if (Array.isArray(m?.roles)) m.roles = followAll(m.roles, roles);
+  for (const client of arr(realm.clients)) {
+    const az = client?.authorizationSettings;
+    if (!az) continue;
+    const kinds = {
+      resources: ids(arr(az.resources), "_id"),
+      scopes: ids(arr(az.scopes)),
+      policies: ids(arr(az.policies)),
+    };
+    const owners = new Set([...users, client.id]);
+    for (const r of arr(az.resources)) {
+      if (typeof r?.owner?.id === "string") r.owner.id = follow(r.owner.id, uuidMap, owners);
+    }
+    for (const p of arr(az.policies)) {
+      for (const k in kinds) if (Array.isArray(p?.[k])) p[k] = followAll(p[k], kinds[k]);
+    }
+  }
 };
 
 // Exact-match rename; the quoted form also covers JSON-encoded strings (policy config.roles).
@@ -195,6 +234,7 @@ const cloneRealm = (realmJson, { newRealmName, oldRealmName, rewriteAllUuids = f
   const known = new Map(uuidMap); // export-defined IDs only, before rewrite-all allocates
   replaceUUIDs(realm, uuidMap, rewriteAllUuids, known);
   realm.id = uuidMap.get(oldRealmId);
+  fixKindRefs(realm, uuidMap);
   const nonUuidIds = [...fixIdRefs(realm, uuidMap)].filter((v) => v !== oldRealmId);
   const secretsRemaining = [];
   findPlainSecrets(realm, "", secretsRemaining);
