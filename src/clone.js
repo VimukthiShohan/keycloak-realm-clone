@@ -66,21 +66,38 @@ const findPlainSecrets = (obj, pathStr, found) => {
   }
 };
 
-const replaceUUIDs = (obj, uuidMap) => {
+const ID_KEYS = new Set(["id", "_id", "internalId"]);
+// Caller-owned data maps: an "id" key inside one is not a row ID.
+const DATA_MAP_KEYS = new Set(["config", "attributes", "configuration", "smtpServer", "localizationTexts"]);
+
+// Maps every UUID the export defines as a Keycloak ID to a fresh one.
+const collectIds = (obj, uuidMap) => {
+  if (Array.isArray(obj)) obj.forEach((item) => collectIds(item, uuidMap));
+  else if (obj && typeof obj === "object") {
+    for (const [key, val] of Object.entries(obj)) {
+      if (ID_KEYS.has(key) && isUUID(val)) {
+        if (!uuidMap.has(val)) uuidMap.set(val, crypto.randomUUID());
+      } else if (!(DATA_MAP_KEYS.has(key) && !Array.isArray(val))) collectIds(val, uuidMap);
+    }
+  }
+};
+
+// Replaces UUID-shaped values found in the map; rewriteAll first maps any UUID-shaped value (1.1.0).
+const replaceUUIDs = (obj, uuidMap, rewriteAll) => {
+  const swap = (v) => {
+    if (!isUUID(v)) return v;
+    if (rewriteAll && !uuidMap.has(v)) uuidMap.set(v, crypto.randomUUID());
+    return uuidMap.has(v) ? uuidMap.get(v) : v;
+  };
   if (Array.isArray(obj)) {
     obj.forEach((item, i) => {
-      if (isUUID(item)) {
-        if (!uuidMap.has(item)) uuidMap.set(item, crypto.randomUUID());
-        obj[i] = uuidMap.get(item);
-      } else replaceUUIDs(item, uuidMap);
+      if (isUUID(item)) obj[i] = swap(item);
+      else replaceUUIDs(item, uuidMap, rewriteAll);
     });
   } else if (obj && typeof obj === "object") {
     for (const key of Object.keys(obj)) {
-      if (typeof obj[key] === "object") replaceUUIDs(obj[key], uuidMap);
-      else if (!CONFIG_KEYS.has(key) && isUUID(obj[key])) {
-        if (!uuidMap.has(obj[key])) uuidMap.set(obj[key], crypto.randomUUID());
-        obj[key] = uuidMap.get(obj[key]);
-      }
+      if (typeof obj[key] === "object") replaceUUIDs(obj[key], uuidMap, rewriteAll);
+      else if (!CONFIG_KEYS.has(key)) obj[key] = swap(obj[key]);
     }
   }
 };
@@ -127,7 +144,7 @@ const renameRealm = (realm, oldName, newName) => {
   }
 };
 
-const cloneRealm = (realmJson, { newRealmName, oldRealmName } = {}) => {
+const cloneRealm = (realmJson, { newRealmName, oldRealmName, rewriteAllUuids = false } = {}) => {
   if (!newRealmName) throw new Error("newRealmName is required");
   if (!realmJson || typeof realmJson !== "object" || !realmJson.realm || !realmJson.id) {
     throw new Error('Input does not look like a Keycloak realm export (missing "realm" or "id")');
@@ -141,7 +158,8 @@ const cloneRealm = (realmJson, { newRealmName, oldRealmName } = {}) => {
 
   renameRealm(realm, oldName, newRealmName);
   removeMaskedSecrets(realm, "", secretsRemoved);
-  replaceUUIDs(realm, uuidMap);
+  collectIds(realm, uuidMap);
+  replaceUUIDs(realm, uuidMap, rewriteAllUuids);
   realm.id = uuidMap.get(oldRealmId);
   fixContainerIds(realm, oldRealmId, realm.id);
   const secretsRemaining = [];

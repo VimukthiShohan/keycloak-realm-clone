@@ -97,3 +97,33 @@ test("caps remaining-secret warnings at 20 paths", () => {
   assert.equal(res.stderr.split("\n").filter((l) => l.startsWith("  - ")).length, 20);
   assert.ok(res.stderr.includes("…and 3 more"));
 });
+
+test("--rewrite-all-uuids", () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "krc-"));
+  const input = path.join(dir, "in.json");
+  const tenantId = "e1e1e1e1-0000-4000-8000-000000000001";
+  const realm = JSON.parse(fs.readFileSync(fixture, "utf8"));
+  realm.identityProviders.push({
+    alias: "microsoft",
+    internalId: "0b0b0b0b-0000-4000-8000-000000000001",
+    config: { tenantId, clientId: "ms-app" },
+  });
+  fs.writeFileSync(input, JSON.stringify(realm));
+  const out = path.join(dir, "out.json");
+  const tenantOf = () =>
+    JSON.parse(fs.readFileSync(out, "utf8")).identityProviders.at(-1).config.tenantId;
+
+  assert.equal(run([input, "myrealm-dev", "-o", out]).code, 0);
+  assert.equal(tenantOf(), tenantId);
+  assert.equal(run(["--rewrite-all-uuids", input, "myrealm-dev", "-o", out]).code, 0);
+  assert.notEqual(tenantOf(), tenantId);
+
+  const dryOut = path.join(dir, "dry.json");
+  const dry = run([input, "myrealm-dev", "-o", dryOut, "--dry-run"]);
+  assert.match(dry.stdout, /UUIDs replaced: 11\n/);
+  const dryAll = run([input, "myrealm-dev", "-o", dryOut, "--dry-run", "--rewrite-all-uuids"]);
+  assert.match(dryAll.stdout, /UUIDs replaced: 12\n/);
+  assert.ok(!fs.existsSync(dryOut));
+
+  assert.ok(run(["--help"]).stdout.includes("--rewrite-all-uuids"));
+});

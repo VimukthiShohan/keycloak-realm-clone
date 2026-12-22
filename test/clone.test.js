@@ -169,3 +169,137 @@ test("renames every reference to the lowercased default role", () => {
   realm.roles.realm.splice(2, 1);
   assert.ok(!JSON.stringify(realm).includes(old));
 });
+
+const IDS = {
+  EXT: "e0e0e0e0-0000-4000-8000-000000000001",
+  EXT2: "e0e0e0e0-0000-4000-8000-000000000002",
+  EXT3: "e0e0e0e0-0000-4000-8000-000000000003",
+  ORG: "0a0a0a0a-0000-4000-8000-000000000001",
+  IDP: "0b0b0b0b-0000-4000-8000-000000000001",
+  USER: "0c0c0c0c-0000-4000-8000-000000000001",
+  MAPPER: "0d0d0d0d-0000-4000-8000-000000000001",
+  RES: "0e0e0e0e-0000-4000-8000-000000000001",
+  SELF: "0f0f0f0f-0000-4000-8000-000000000001",
+  CFG: "1a1a1a1a-0000-4000-8000-000000000001",
+  CROLE: "1b1b1b1b-0000-4000-8000-000000000001",
+  LDAP: "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa",
+  CID: "88888888-8888-8888-8888-888888888888",
+};
+
+// Fixture + the "Shared test input" table of spec §8 (gh-5).
+const externalIdsInput = () => {
+  const { EXT, EXT2, EXT3, ORG, IDP, USER, MAPPER, RES, SELF, CFG, CROLE, LDAP, CID } = IDS;
+  const input = load();
+  input.organizations = [{ id: ORG, name: "org" }];
+  input.identityProviders.push({
+    alias: "ms",
+    providerId: "microsoft",
+    internalId: IDP,
+    config: { tenantId: EXT, id: EXT, clientId: EXT, "kc.org": ORG },
+  });
+  input.smtpServer = { host: "smtp.example.com", id: EXT };
+  input.clients[0].attributes = { id: EXT };
+  input.users.push({
+    id: USER,
+    username: "linked",
+    federationLink: LDAP,
+    federatedIdentities: [{ identityProvider: "ms", userId: EXT, userName: "linked" }],
+    attributes: { LDAP_ID: [EXT], id: [EXT], customRef: [EXT2], storage: [LDAP] },
+  });
+  input.clients[1].protocolMappers = [
+    {
+      id: MAPPER,
+      name: "aud",
+      protocolMapper: "oidc-audience-mapper",
+      config: { "claim.value": EXT, "included.client.audience": CID },
+    },
+  ];
+  input.scopeMappings = [{ client: CID, roles: ["uma_authorization"] }];
+  input.clients[1].authorizationSettings = { resources: [{ _id: RES, name: "res" }] };
+  input.clients.push({ id: SELF, clientId: SELF });
+  input.clients.push({ id: CFG, clientId: "config" });
+  input.roles.client.config = [{ id: CROLE, name: "r", containerId: CFG }];
+  input.components["org.keycloak.storage.UserStorageProvider"][0].config.clientId = [EXT3];
+  return input;
+};
+
+test("only IDs the export defines are rewritten", () => {
+  const { EXT, EXT2, EXT3, ORG, IDP, RES, SELF, CROLE, LDAP, CID } = IDS;
+  const { realm, summary } = cloneRealm(externalIdsInput(), { newRealmName: "myrealm-dev" });
+  const ms = realm.identityProviders[1];
+  const user = realm.users[1];
+  const ldap = realm.components["org.keycloak.storage.UserStorageProvider"][0];
+  const mapper = realm.clients[1].protocolMappers[0];
+  // kept
+  assert.equal(ms.config.tenantId, EXT);
+  assert.equal(ms.config.id, EXT);
+  assert.equal(realm.smtpServer.id, EXT);
+  assert.equal(realm.clients[0].attributes.id, EXT);
+  assert.equal(user.federatedIdentities[0].userId, EXT);
+  assert.deepEqual(user.attributes.LDAP_ID, [EXT]);
+  assert.deepEqual(user.attributes.id, [EXT]);
+  assert.deepEqual(user.attributes.customRef, [EXT2]);
+  assert.equal(mapper.config["claim.value"], EXT);
+  assert.deepEqual(ldap.config.clientId, [EXT3]);
+  assert.equal(mapper.config["included.client.audience"], realm.clients[1].clientId);
+  assert.equal(realm.scopeMappings[0].client, realm.clients[1].clientId);
+  assert.equal(realm.clients[1].clientId, CID);
+  // CONFIG_KEYS value equal to a defined ID
+  assert.equal(realm.clients[2].clientId, SELF);
+  assert.notEqual(realm.clients[2].id, SELF);
+  // changed
+  assert.notEqual(ms.internalId, IDP);
+  assert.notEqual(realm.clients[1].authorizationSettings.resources[0]._id, RES);
+  const role = realm.roles.client.config[0];
+  assert.notEqual(role.id, CROLE);
+  assert.equal(role.containerId, realm.clients[3].id);
+  // references follow
+  assert.notEqual(ldap.id, LDAP);
+  assert.equal(user.federationLink, ldap.id);
+  assert.equal(user.attributes.storage[0], ldap.id);
+  assert.notEqual(realm.organizations[0].id, ORG);
+  assert.equal(ms.config["kc.org"], realm.organizations[0].id);
+  assert.equal(summary.uuidsReplaced, 18);
+});
+
+test("rewriteAllUuids rewrites every UUID-shaped value as in 1.1.0", () => {
+  const { EXT, EXT2, EXT3, SELF, CID } = IDS;
+  const { realm, summary } = cloneRealm(externalIdsInput(), {
+    newRealmName: "myrealm-dev",
+    rewriteAllUuids: true,
+  });
+  const ms = realm.identityProviders[1];
+  const user = realm.users[1];
+  const ldap = realm.components["org.keycloak.storage.UserStorageProvider"][0];
+  const tenant = ms.config.tenantId;
+  assert.notEqual(tenant, EXT);
+  assert.equal(ms.config.id, tenant);
+  assert.equal(realm.smtpServer.id, tenant);
+  assert.equal(user.federatedIdentities[0].userId, tenant);
+  assert.equal(user.attributes.LDAP_ID[0], tenant);
+  assert.equal(realm.clients[1].protocolMappers[0].config["claim.value"], tenant);
+  assert.notEqual(user.attributes.customRef[0], EXT2);
+  assert.notEqual(ldap.config.clientId[0], EXT3);
+  assert.notEqual(realm.scopeMappings[0].client, CID);
+  assert.equal(ms.config.clientId, EXT);
+  assert.equal(realm.clients[1].clientId, CID);
+  assert.equal(realm.clients[2].clientId, SELF);
+  assert.equal(user.federationLink, ldap.id);
+  assert.equal(summary.uuidsReplaced, 22);
+  // any truthy value selects rewrite-all mode
+  const truthy = cloneRealm(externalIdsInput(), { newRealmName: "x", rewriteAllUuids: "yes" });
+  assert.equal(truthy.summary.uuidsReplaced, 22);
+});
+
+test("a realm id that is not a UUID never leaks into other values", () => {
+  for (const rewriteAllUuids of [false, true]) {
+    const input = load();
+    input.id = "ldap";
+    input.roles.realm[0].containerId = "ldap";
+    input.users.push({ username: "noid", id: null });
+    const { realm } = cloneRealm(input, { newRealmName: "myrealm-dev", rewriteAllUuids });
+    assert.equal(realm.components["org.keycloak.storage.UserStorageProvider"][0].name, "ldap");
+    assert.equal(realm.roles.realm[0].containerId, realm.id);
+    assert.notEqual(realm.id, "ldap");
+  }
+});

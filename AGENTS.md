@@ -35,10 +35,11 @@ manual: run the CLI against a real realm export and import the output into Keycl
 npx keycloak-realm-clone realm-export.json myrealm-dev
 npx keycloak-realm-clone realm-export.json myrealm-dev --old-name myrealm -o out.json
 npx keycloak-realm-clone realm-export.json myrealm-dev --dry-run
+npx keycloak-realm-clone realm-export.json myrealm-dev --rewrite-all-uuids   # 1.1.0 rule
 
 # Library
 const { cloneRealm } = require("keycloak-realm-clone");
-const { realm, summary } = cloneRealm(exportJson, { newRealmName, oldRealmName });
+const { realm, summary } = cloneRealm(exportJson, { newRealmName, oldRealmName, rewriteAllUuids });
 ```
 
 Output is written to `<new-realm-name>-realm-export.json` by default (override with `-o/--output`).
@@ -55,10 +56,14 @@ Output is written to `<new-realm-name>-realm-export.json` by default (override w
    (`/realms/<old>/` → `/realms/<new>/`).
 4. `removeMaskedSecrets` — deletes masked values (`"**********"`) wherever found (client secrets,
    identity provider `clientSecret`, LDAP `bindCredential`) so Keycloak regenerates them on import.
-5. `replaceUUIDs` — recursive walk replacing every UUID-shaped string value, except values under
-   keys in the `CONFIG_KEYS` skip list (see below). Consistency comes from the UUID map: the same
-   old UUID always maps to the same new UUID, which is what preserves cross-references
-   (role containers, service accounts, flow bindings).
+5. `collectIds` then `replaceUUIDs` — `collectIds` maps every UUID-shaped string directly under
+   `id` / `_id` / `internalId` to a fresh UUID. It does not descend into a plain-object value
+   under `config`, `attributes`, `configuration`, `smtpServer` or `localizationTexts` (arrays
+   there are walked). `replaceUUIDs` replaces a value only if it is UUID-shaped and in the map,
+   except values under keys in the `CONFIG_KEYS` skip list (see below). With `rewriteAllUuids`
+   it first maps any unmapped UUID-shaped value (the 1.1.0 rule). Consistency comes from the
+   UUID map: the same old UUID always maps to the same new UUID, which is what preserves
+   cross-references (role containers, service accounts, flow bindings).
 6. The top-level realm `id` is set to the new UUID.
 7. `fixContainerIds` — second pass catching any remaining `containerId` still equal to the old
    realm id.
@@ -75,6 +80,9 @@ still hold plaintext; `${vault.*}` references are not reported.
   `serviceAccountClientId` hold *identifiers or config values that may look like UUIDs but must
   survive unchanged* — rewriting them breaks clients ("account", "admin-cli", etc.) and mappers.
   When adding UUID coverage, extend the skip list rather than narrowing it.
+- **Only export-defined IDs are rewritten by default.** `collectIds` is the only allocator in
+  default mode; `replaceUUIDs` allocates only with `rewriteAllUuids`. A replacement needs both UUID
+  shape and map membership — map membership alone never rewrites a value.
 - **Same-UUID-same-replacement.** All replacement must go through the UUID map. Generating an
   independent UUID for a repeated value severs the relationship it encodes.
 - **Masked secrets are deleted, never rewritten.** Keycloak masks secrets as `**********` in
