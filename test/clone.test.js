@@ -465,3 +465,119 @@ test("embedded replacement uses only export-defined IDs in both modes", () => {
     );
   }
 });
+
+// Input I1 of spec §8 (gh-18): hand-written ids that are not UUIDs.
+const nonUuidInput = () => ({
+  id: "hw",
+  realm: "hw",
+  defaultRole: { id: "default-role-id", name: "default-roles-hw", containerId: "hw" },
+  roles: {
+    realm: [
+      { id: "default-role-id", name: "default-roles-hw", containerId: "hw" },
+      { id: "my-role", name: "my-role", containerId: "hw", attributes: { id: "my-role" } },
+      { id: "dangling", name: "dangling", containerId: "nowhere" },
+    ],
+    client: {
+      "my-app": [{ id: "app-admin", name: "app-admin", containerId: "my-app-id" }],
+      config: [{ id: "cfg-role", name: "cfg-role", containerId: "cfg-client" }],
+    },
+  },
+  clients: [
+    {
+      id: "my-app-id",
+      clientId: "my-app",
+      name: "my-app",
+      description: "grants my-role to g1",
+      authenticationFlowBindingOverrides: { browser: "my-flow" },
+      protocolMappers: [
+        { id: "1", name: "aud", protocolMapper: "oidc-audience-mapper", config: { "claim.name": "my-role", id: "my-role" } },
+      ],
+      authorizationSettings: { resources: [{ _id: "res-1", name: "res" }] },
+    },
+    { id: "cfg-client", clientId: "config", name: "config" },
+  ],
+  authenticationFlows: [{ id: "my-flow", alias: "my-flow", providerId: "basic-flow", topLevel: true }],
+  groups: [{ id: "g1", name: "g1", subGroups: [{ id: "g2", name: "g2", parentId: "g1" }] }],
+  components: {
+    "org.keycloak.storage.UserStorageProvider": [{ id: "ldap-1", name: "ldap-1", providerId: "ldap", config: {} }],
+  },
+  identityProviders: [{ alias: "corp", internalId: "idp-1", providerId: "oidc", config: { tenantId: T } }],
+  users: [{ id: "admin", username: "admin", federationLink: "ldap-1" }],
+  smtpServer: { host: "smtp.example.com", id: "my-role" },
+});
+
+const NON_UUID_IDS = [
+  "default-role-id", "my-role", "dangling", "app-admin", "cfg-role", "my-app-id", "1", "res-1",
+  "cfg-client", "my-flow", "g1", "g2", "ldap-1", "idp-1", "admin",
+];
+
+const assertNonUuidClone = (rewriteAllUuids) => {
+  const { realm, summary } = cloneRealm(nonUuidInput(), { newRealmName: "hw-dev", rewriteAllUuids });
+  const [defaultRole, myRole, dangling] = realm.roles.realm;
+  const appRole = realm.roles.client["my-app"][0];
+  const cfgRole = realm.roles.client.config[0];
+  const [app, cfg] = realm.clients;
+  const flow = realm.authenticationFlows[0];
+  const [g1] = realm.groups;
+  const ldap = realm.components["org.keycloak.storage.UserStorageProvider"][0];
+  const idp = realm.identityProviders[0];
+  const [user] = realm.users;
+  // every id is now a UUID
+  for (const v of [realm.id, realm.defaultRole.id, defaultRole.id, myRole.id, dangling.id, appRole.id, cfgRole.id,
+    app.id, app.protocolMappers[0].id, app.authorizationSettings.resources[0]._id, cfg.id, flow.id, g1.id,
+    g1.subGroups[0].id, ldap.id, idp.internalId, user.id]) {
+    assert.match(v, /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/);
+  }
+  // references follow
+  assert.equal(realm.defaultRole.id, defaultRole.id);
+  assert.equal(myRole.containerId, realm.id);
+  assert.equal(appRole.containerId, app.id);
+  assert.equal(cfgRole.containerId, cfg.id);
+  assert.equal(app.authenticationFlowBindingOverrides.browser, flow.id);
+  assert.equal(user.federationLink, ldap.id);
+  assert.equal(g1.subGroups[0].parentId, g1.id);
+  // unchanged
+  assert.deepEqual([myRole.name, dangling.name, appRole.name, g1.name, ldap.name], ["my-role", "dangling", "app-admin", "g1", "ldap-1"]);
+  assert.deepEqual([user.username, app.clientId, cfg.clientId, flow.alias, idp.alias], ["admin", "my-app", "config", "my-flow", "corp"]);
+  assert.equal(app.protocolMappers[0].config["claim.name"], "my-role");
+  assert.equal(myRole.attributes.id, "my-role");
+  assert.equal(app.protocolMappers[0].config.id, "my-role");
+  assert.equal(realm.smtpServer.id, "my-role");
+  assert.equal(app.description, "grants my-role to g1");
+  assert.equal(dangling.containerId, "nowhere");
+  if (rewriteAllUuids) assert.notEqual(idp.config.tenantId, T);
+  else assert.equal(idp.config.tenantId, T);
+  assert.deepEqual(summary.nonUuidIds, NON_UUID_IDS);
+  assert.equal(summary.uuidsReplaced, rewriteAllUuids ? 17 : 16);
+};
+
+test("non-UUID ids are replaced and their references follow", () => {
+  assertNonUuidClone(false);
+  const { summary } = cloneRealm(load(), { newRealmName: "myrealm-dev" });
+  assert.deepEqual(summary.nonUuidIds, []);
+  assert.equal(summary.uuidsReplaced, 10);
+});
+
+test("non-UUID ids are replaced in rewrite-all mode too", () => {
+  assertNonUuidClone(true);
+});
+
+test("ids that are not non-empty strings are left as they are", () => {
+  for (const rewriteAllUuids of [false, true]) {
+    const input = { id: "hw", realm: "hw", roles: { realm: [{ id: 1, name: "a" }, { id: "", name: "b" }, { id: null, name: "c" }] } };
+    const { realm, summary } = cloneRealm(input, { newRealmName: "hw-dev", rewriteAllUuids });
+    assert.deepEqual(realm.roles.realm.map((r) => r.id), [1, "", null]);
+    assert.deepEqual(summary.nonUuidIds, []);
+  }
+});
+
+test("a non-UUID id shared by two kinds gets one new UUID and is listed once", () => {
+  for (const rewriteAllUuids of [false, true]) {
+    const input = { id: "hw", realm: "hw", roles: { realm: [{ id: "x", name: "r" }, { id: "hw", name: "h" }] }, groups: [{ id: "x", name: "g" }] };
+    const { realm, summary } = cloneRealm(input, { newRealmName: "hw-dev", rewriteAllUuids });
+    assert.notEqual(realm.roles.realm[0].id, "x");
+    assert.equal(realm.groups[0].id, realm.roles.realm[0].id);
+    assert.equal(realm.roles.realm[1].id, realm.id); // shares the realm id: replaced, not listed (D9)
+    assert.deepEqual(summary.nonUuidIds, ["x"]);
+  }
+});
