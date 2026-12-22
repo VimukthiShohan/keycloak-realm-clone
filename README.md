@@ -119,7 +119,9 @@ input file.
    old UUID always maps to the same new UUID, which is what preserves cross-references (role
    containers, service accounts, flow bindings). `--rewrite-all-uuids` (`rewriteAllUuids: true`)
    restores the 1.1.0 rule: every UUID-shaped string is replaced, with the same config-key
-   exception.
+   exception. Export-defined IDs are also replaced where they appear inside longer strings
+   (`client.resource.<id>`), except in values under those config keys; embedded UUIDs the export
+   does not define are never touched, also with `--rewrite-all-uuids`.
 5. A final pass fixes any remaining `containerId` still pointing at the old realm ID.
 
 ## Library usage
