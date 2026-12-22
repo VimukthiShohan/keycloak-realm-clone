@@ -356,3 +356,95 @@ test("admin console URLs, rootUrl and post-logout redirect URIs get the new real
   assert.deepEqual(app.redirectUris, ["https://app.example.com/cb"]);
   assert.equal(account.baseUrl, "/realms/myrealm-dev/account/");
 });
+
+const A = "20000000-0000-4000-8000-000000000002"; // my-app client id
+const IDP = "30000000-0000-4000-8000-000000000003"; // identity provider internalId
+const C = "40000000-0000-4000-8000-000000000004"; // component id
+const T = "99999999-0000-4000-8000-000000000009"; // tenant id, never defined as an ID
+const embeddedInput = () => ({
+  realm: "myrealm",
+  id: "00000000-0000-4000-8000-000000000001",
+  clients: [
+    {
+      id: "10000000-0000-4000-8000-000000000001",
+      clientId: "realm-management",
+      authorizationSettings: {
+        resources: [
+          { _id: "11000000-0000-4000-8000-000000000001", name: `client.resource.${A}` },
+          { _id: "11000000-0000-4000-8000-000000000002", name: `idp.resource.${IDP}` },
+        ],
+        policies: [
+          {
+            id: "12000000-0000-4000-8000-000000000001",
+            name: `manage.permission.client.${A}`,
+            config: { resources: JSON.stringify([`client.resource.${A}`]) },
+          },
+        ],
+      },
+    },
+    { id: A, clientId: "my-app", attributes: { note: `client-${A}` } },
+    { id: "13000000-0000-4000-8000-000000000001", clientId: `svc-${A}` },
+  ],
+  identityProviders: [
+    {
+      alias: "corp",
+      internalId: IDP,
+      config: { authorizationUrl: `https://login.microsoftonline.com/${T}/oauth2/v2.0/authorize` },
+    },
+  ],
+  components: {
+    "org.keycloak.storage.UserStorageProvider": [
+      { id: C, config: { alias: [`a-${A}`, A], note: [`n-${A}`] } },
+    ],
+  },
+});
+
+test("IDs embedded in longer strings follow the new ID", () => {
+  const { realm, summary } = cloneRealm(embeddedInput(), { newRealmName: "myrealm-dev" });
+  const [rm, app, svc] = realm.clients;
+  const newA = app.id;
+  const newIdp = realm.identityProviders[0].internalId;
+  assert.notEqual(newA, A);
+  assert.equal(rm.authorizationSettings.resources[0].name, `client.resource.${newA}`);
+  assert.equal(rm.authorizationSettings.resources[1].name, `idp.resource.${newIdp}`);
+  assert.equal(rm.authorizationSettings.policies[0].name, `manage.permission.client.${newA}`);
+  assert.equal(rm.authorizationSettings.policies[0].config.resources, JSON.stringify([`client.resource.${newA}`]));
+  assert.equal(app.attributes.note, `client-${newA}`);
+  assert.equal(svc.clientId, `svc-${A}`);
+  const cfg = realm.components["org.keycloak.storage.UserStorageProvider"][0].config;
+  assert.deepEqual(cfg.alias, [`a-${A}`, newA]);
+  assert.deepEqual(cfg.note, [`n-${newA}`]);
+  assert.equal(
+    realm.identityProviders[0].config.authorizationUrl,
+    `https://login.microsoftonline.com/${T}/oauth2/v2.0/authorize`,
+  );
+  assert.equal(summary.uuidsReplaced, 9);
+});
+
+test("embedded replacement uses only export-defined IDs in both modes", () => {
+  for (const rewriteAllUuids of [false, true]) {
+    const input = embeddedInput();
+    Object.assign(input.identityProviders[0].config, {
+      tenantId: T,
+      tokenUrl: `https://login.microsoftonline.com/${T}/oauth2/v2.0/token`,
+    });
+    input.federatedUsers = [{ id: `f:${C}:jsmith` }];
+    input.clients[0].authorizationSettings.resources.push({ _id: `pre-${C}`, name: "extra" });
+    const { realm } = cloneRealm(input, { newRealmName: "myrealm-dev", rewriteAllUuids });
+    const idpCfg = realm.identityProviders[0].config;
+    const newC = realm.components["org.keycloak.storage.UserStorageProvider"][0].id;
+    const [rm, app] = realm.clients;
+    assert.notEqual(newC, C);
+    assert.equal(idpCfg.tokenUrl, `https://login.microsoftonline.com/${T}/oauth2/v2.0/token`, `mode ${rewriteAllUuids}`);
+    if (rewriteAllUuids) assert.notEqual(idpCfg.tenantId, T);
+    else assert.equal(idpCfg.tenantId, T);
+    assert.equal(realm.federatedUsers[0].id, `f:${newC}:jsmith`, `mode ${rewriteAllUuids}`);
+    assert.equal(rm.authorizationSettings.resources[2]._id, `pre-${newC}`, `mode ${rewriteAllUuids}`);
+    assert.equal(rm.authorizationSettings.resources[0].name, `client.resource.${app.id}`, `mode ${rewriteAllUuids}`);
+    assert.equal(
+      rm.authorizationSettings.resources[1].name,
+      `idp.resource.${realm.identityProviders[0].internalId}`,
+      `mode ${rewriteAllUuids}`,
+    );
+  }
+});

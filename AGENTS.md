@@ -64,7 +64,10 @@ Output is written to `<new-realm-name>-realm-export.json` by default (override w
    except values under keys in the `CONFIG_KEYS` skip list (see below). With `rewriteAllUuids`
    it first maps any unmapped UUID-shaped value (the 1.1.0 rule). Consistency comes from the
    UUID map: the same old UUID always maps to the same new UUID, which is what preserves
-   cross-references (role containers, service accounts, flow bindings).
+   cross-references (role containers, service accounts, flow bindings). Export-defined IDs are
+   also replaced where they appear inside longer strings (`client.resource.<id>`), except in
+   values under `CONFIG_KEYS`; embedded UUIDs the export does not define are never touched, also
+   with `rewriteAllUuids`.
 6. The top-level realm `id` is set to the new UUID.
 7. `fixContainerIds` — second pass catching any remaining `containerId` still equal to the old
    realm id.

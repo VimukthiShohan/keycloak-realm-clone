@@ -2,6 +2,7 @@ const crypto = require("crypto");
 
 const MASKED_SECRET = "**********";
 const UUID_RE = /^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$/;
+const UUID_IN_STRING_RE = /[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}/g;
 
 // Keys whose values are identifiers/config that may look like UUIDs but must survive unchanged.
 const CONFIG_KEYS = new Set([
@@ -83,21 +84,25 @@ const collectIds = (obj, uuidMap) => {
 };
 
 // Replaces UUID-shaped values found in the map; rewriteAll first maps any UUID-shaped value (1.1.0).
-const replaceUUIDs = (obj, uuidMap, rewriteAll) => {
-  const swap = (v) => {
+// UUIDs inside longer strings are replaced only if export-defined (`known`), never under CONFIG_KEYS.
+const replaceUUIDs = (obj, uuidMap, rewriteAll, known, underConfig = false) => {
+  const swap = (v, inConfig) => {
+    if (typeof v === "string" && !isUUID(v) && !inConfig) {
+      return v.replace(UUID_IN_STRING_RE, (m) => known.get(m) || m);
+    }
     if (!isUUID(v)) return v;
     if (rewriteAll && !uuidMap.has(v)) uuidMap.set(v, crypto.randomUUID());
     return uuidMap.has(v) ? uuidMap.get(v) : v;
   };
   if (Array.isArray(obj)) {
     obj.forEach((item, i) => {
-      if (isUUID(item)) obj[i] = swap(item);
-      else replaceUUIDs(item, uuidMap, rewriteAll);
+      if (typeof item === "string") obj[i] = swap(item, underConfig);
+      else replaceUUIDs(item, uuidMap, rewriteAll, known, underConfig);
     });
   } else if (obj && typeof obj === "object") {
     for (const key of Object.keys(obj)) {
-      if (typeof obj[key] === "object") replaceUUIDs(obj[key], uuidMap, rewriteAll);
-      else if (!CONFIG_KEYS.has(key)) obj[key] = swap(obj[key]);
+      if (typeof obj[key] === "object") replaceUUIDs(obj[key], uuidMap, rewriteAll, known, CONFIG_KEYS.has(key));
+      else if (!CONFIG_KEYS.has(key)) obj[key] = swap(obj[key], false);
     }
   }
 };
@@ -166,7 +171,8 @@ const cloneRealm = (realmJson, { newRealmName, oldRealmName, rewriteAllUuids = f
   renameRealm(realm, oldName, newRealmName);
   removeMaskedSecrets(realm, "", secretsRemoved);
   collectIds(realm, uuidMap);
-  replaceUUIDs(realm, uuidMap, rewriteAllUuids);
+  const known = new Map(uuidMap); // export-defined IDs only, before rewrite-all allocates
+  replaceUUIDs(realm, uuidMap, rewriteAllUuids, known);
   realm.id = uuidMap.get(oldRealmId);
   fixContainerIds(realm, oldRealmId, realm.id);
   const secretsRemaining = [];
