@@ -291,7 +291,7 @@ test("only IDs the export defines are rewritten", () => {
   assert.equal(summary.uuidsReplaced, 18);
 });
 
-test("rewriteAllUuids rewrites every UUID-shaped value as in 1.1.0", () => {
+test("rewriteAllUuids rewrites every UUID-shaped value for UUID-shaped values", () => {
   const { EXT, EXT2, EXT3, SELF, CID } = IDS;
   const { realm, summary } = cloneRealm(externalIdsInput(), {
     newRealmName: "myrealm-dev",
