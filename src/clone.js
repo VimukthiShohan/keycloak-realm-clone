@@ -50,6 +50,8 @@ const SECRET_KEYS = new Set([
   "bindCredential",
   "privateKey",
   "secretData",
+  "keystorePassword",
+  "keyPassword",
 ]);
 
 // Finds secret-like fields that still hold a non-empty plaintext value (not masked, not a

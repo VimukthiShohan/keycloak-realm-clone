@@ -139,6 +139,23 @@ test("reports realm signing keys as remaining secrets", () => {
   );
 });
 
+test("reports java-keystore passwords as remaining secrets", () => {
+  const input = load();
+  input.components = {
+    "org.keycloak.keys.KeyProvider": [
+      {
+        name: "jks",
+        providerId: "java-keystore",
+        config: { keystorePassword: ["ks-plain"], keyPassword: ["key-plain"] },
+      },
+    ],
+  };
+  const { summary } = cloneRealm(input, { newRealmName: "x" });
+  const base = "components.org.keycloak.keys.KeyProvider[0].config.";
+  assert.ok(summary.secretsRemaining.includes(`${base}keystorePassword`));
+  assert.ok(summary.secretsRemaining.includes(`${base}keyPassword`));
+});
+
 test("reports OTP seeds in user credentials as remaining secrets", () => {
   const input = load();
   input.users = [{ username: "u", credentials: [{ type: "otp", secretData: '{"value":"s"}' }] }];
