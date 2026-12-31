@@ -145,7 +145,8 @@ Types: feat, fix, docs, refactor, test, chore, perf, ci. Branch patterns:`feat/`
 **Commit generation rules (Claude Code):**
 
 - Commits are made with `/flow:commit`, which applies the saved house style; `/flow:execute` commits once per task after its review.
-- Never add `Co-Authored-By: Claude` (or any AI co-author trailer) to commit messages.
+- Never add AI attribution to commit messages, PR descriptions, issues or releases.
+  This includes `Co-Authored-By: Claude` and "Generated with" lines.
 - Keep the subject line ≤ **100** characters, with a blank line before any body; wrap body lines at 100 too.
 
 ## Delegation
