@@ -1,4 +1,10 @@
-/.idea/
+# Dependencies
 node_modules/
+
+# Editor
+/.idea/
+
+# Generated output
 *-realm-export.json
 !test/fixtures/sample-realm-export.json
+/graphify-out
