@@ -1,0 +1,51 @@
+# Merging a PR that changes the version in package.json releases it: npm publish, tag, GitHub release.
+# Every step skips work that is already done, so a failed run can be re-run.
+name: Release
+on:
+  push:
+    branches: [main]
+    paths: [package.json]
+concurrency: release
+permissions:
+  contents: write # tag and GitHub release
+  id-token: write # npm trusted publishing, no token stored
+  pull-requests: read # release notes come from the merged PR
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 24 # trusted publishing needs npm >= 11.5.1
+          registry-url: https://registry.npmjs.org
+          package-manager-cache: false
+      - run: npm test
+      - name: Publish to npm
+        run: |
+          VERSION=$(node -p 'require("./package.json").version')
+          echo "VERSION=$VERSION" >> "$GITHUB_ENV"
+          VERSIONS=$(npm view keycloak-realm-clone versions --json)
+          if jq -e --arg v "$VERSION" 'index($v)' <<< "$VERSIONS" > /dev/null; then
+            echo "$VERSION is already on npm"
+          else
+            npm publish
+          fi
+      - name: Create the tag and GitHub release
+        run: |
+          if gh release view "v$VERSION" > /dev/null 2>&1; then
+            echo "v$VERSION is already released"
+            exit 0
+          fi
+          gh api "repos/$GH_REPO/commits/$GITHUB_SHA/pulls" --jq '.[0].body // ""' | tr -d '\r' |
+            sed -n '/^<!-- release-notes -->$/,/^<!-- \/release-notes -->$/{//!p;}' > "$RUNNER_TEMP/notes.md"
+          if grep -q '[^[:space:]]' "$RUNNER_TEMP/notes.md"; then
+            NOTES=(--notes-file "$RUNNER_TEMP/notes.md")
+          else
+            echo "::warning::no release notes in the PR description, using GitHub's generated notes"
+            NOTES=(--generate-notes)
+          fi
+          gh release create "v$VERSION" --target "$GITHUB_SHA" --title "v$VERSION" "${NOTES[@]}"

@@ -133,8 +133,11 @@ Automated verification: `npm test` runs the `node:test` suite; CI runs it on eve
 ## Commit Convention
 
 Concise, imperative, lowercase subject lines describing the change (matching the existing history:
-`update default realm names in Keycloak cloning script`). Single `main` branch, no tags or releases,
-no commitlint/husky tooling in this repo.
+`update default realm names in Keycloak cloning script`). Single `main` branch, no
+commitlint/husky tooling in this repo.
+
+Merging a PR that changes `version` in `package.json` releases it: `.github/workflows/release.yml`
+publishes to npm, tags and creates the GitHub release. Prepare that PR with `/release`.
 
 Types: feat, fix, docs, refactor, test, chore, perf, ci. Branch patterns:`feat/`, `fix/`, `hotfix/`, `docs/`, `chore/`, `refactor/`.
 
