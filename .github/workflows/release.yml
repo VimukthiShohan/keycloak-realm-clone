@@ -1,51 +1,91 @@
-# Merging a PR that changes the version in package.json releases it: npm publish, tag, GitHub release.
-# Every step skips work that is already done, so a failed run can be re-run.
+# Merging a PR that changes the version in package.json starts a release:
+#   check -> stage on npm -> a maintainer approves it on npmjs.com -> tag and GitHub release.
+# Approved after the release job timed out? Re-run the failed job.
 name: Release
 on:
   push:
     branches: [main]
     paths: [package.json]
-concurrency: release
-permissions:
-  contents: write # tag and GitHub release
-  id-token: write # npm trusted publishing, no token stored
-  pull-requests: read # release notes come from the merged PR
+permissions: {}
 jobs:
-  release:
+  check:
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pull-requests: read # release notes come from the merged PR
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+      new: ${{ steps.version.outputs.new }}
+      notes: ${{ steps.notes.outputs.notes }}
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
+        with:
+          node-version: 24
+          package-manager-cache: false
+      - run: npm test
+      - name: Check whether the version is new
+        id: version
+        run: |
+          VERSION=$(node -p 'require("./package.json").version')
+          VERSIONS=$(npm view keycloak-realm-clone versions --json)
+          NEW=$(jq --arg v "$VERSION" 'index($v) == null' <<< "$VERSIONS")
+          echo "version $VERSION, new: $NEW"
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+          echo "new=$NEW" >> "$GITHUB_OUTPUT"
+      - name: Read the release notes
+        id: notes
+        if: steps.version.outputs.new == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          BODY=$(gh api "repos/$GITHUB_REPOSITORY/commits/$GITHUB_SHA/pulls" --jq '.[0].body // ""')
+          NOTES=$(tr -d '\r' <<< "$BODY" |
+            sed -n '/^<!-- release-notes -->$/,/^<!-- \/release-notes -->$/{//!p;}')
+          if [[ -z "${NOTES//[[:space:]]/}" ]]; then
+            echo "::error::No release notes in the PR description. Add them, then re-run this job."
+            exit 1
+          fi
+          END=$(uuidgen)
+          printf 'notes<<%s\n%s\n%s\n' "$END" "$NOTES" "$END" >> "$GITHUB_OUTPUT"
+
+  stage:
+    needs: check
+    if: needs.check.outputs.new == 'true'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write # npm trusted publishing, no token stored
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
+        with:
+          node-version: 24 # npm stage needs npm >= 11.15
+          registry-url: https://registry.npmjs.org
+          package-manager-cache: false
+      - run: npm stage publish
+      - run: echo "**Approve it on npmjs.com, in the Staged Packages tab.** The GitHub release follows." >> "$GITHUB_STEP_SUMMARY"
+
+  release:
+    needs: [check, stage]
+    runs-on: ubuntu-latest
+    timeout-minutes: 300
+    permissions:
+      contents: write # tag and GitHub release
     env:
+      VERSION: ${{ needs.check.outputs.version }}
+      NOTES: ${{ needs.check.outputs.notes }}
       GH_TOKEN: ${{ github.token }}
       GH_REPO: ${{ github.repository }}
     steps:
-      - uses: actions/checkout@v6
-      - uses: actions/setup-node@v6
-        with:
-          node-version: 24 # trusted publishing needs npm >= 11.5.1
-          registry-url: https://registry.npmjs.org
-          package-manager-cache: false
-      - run: npm test
-      - name: Publish to npm
+      - name: Wait for the approval on npm
         run: |
-          VERSION=$(node -p 'require("./package.json").version')
-          echo "VERSION=$VERSION" >> "$GITHUB_ENV"
-          VERSIONS=$(npm view keycloak-realm-clone versions --json)
-          if jq -e --arg v "$VERSION" 'index($v)' <<< "$VERSIONS" > /dev/null; then
-            echo "$VERSION is already on npm"
-          else
-            npm publish
-          fi
-      - name: Create the tag and GitHub release
-        run: |
-          if gh release view "v$VERSION" > /dev/null 2>&1; then
-            echo "v$VERSION is already released"
-            exit 0
-          fi
-          gh api "repos/$GH_REPO/commits/$GITHUB_SHA/pulls" --jq '.[0].body // ""' | tr -d '\r' |
-            sed -n '/^<!-- release-notes -->$/,/^<!-- \/release-notes -->$/{//!p;}' > "$RUNNER_TEMP/notes.md"
-          if grep -q '[^[:space:]]' "$RUNNER_TEMP/notes.md"; then
-            NOTES=(--notes-file "$RUNNER_TEMP/notes.md")
-          else
-            echo "::warning::no release notes in the PR description, using GitHub's generated notes"
-            NOTES=(--generate-notes)
-          fi
-          gh release create "v$VERSION" --target "$GITHUB_SHA" --title "v$VERSION" "${NOTES[@]}"
+          until curl -sf -o /dev/null "https://registry.npmjs.org/keycloak-realm-clone/$VERSION"; do
+            echo "waiting for $VERSION to be approved on npmjs.com"
+            sleep 60
+          done
+      - run: gh release create "v$VERSION" --target "$GITHUB_SHA" --title "v$VERSION" --notes "$NOTES"
