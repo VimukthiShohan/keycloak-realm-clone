@@ -22,8 +22,8 @@ flow IDs...) is a UUID baked in at export time. Renaming the realm doesn't touch
 importing the export a second time collides with rows that already exist in the database. This is
 a known Keycloak limitation — see [keycloak/keycloak#24770](https://github.com/keycloak/keycloak/issues/24770).
 
-`keycloak-realm-clone` rewrites every UUID in the export (consistently, so relationships are
-preserved), renames the realm, fixes realm-referencing fields, and clears masked secrets so the
+`keycloak-realm-clone` rewrites every internal ID the export defines (consistently, so relationships
+are preserved), renames the realm, fixes realm-referencing fields, and clears masked secrets so the
 result imports cleanly as a brand-new realm.
 
 ## Quick start

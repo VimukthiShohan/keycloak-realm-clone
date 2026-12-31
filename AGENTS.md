@@ -9,7 +9,7 @@ re-imported as a new realm **on the same Keycloak instance**. A raw re-import fa
 collision errors (`duplicate key value violates unique constraint`) because every internal ID in
 the export already exists in the database — see
 [keycloak/keycloak#24770](https://github.com/keycloak/keycloak/issues/24770). The tool rewrites
-all UUIDs (preserving relationships), renames the realm, and fixes realm-referencing fields so the
+every ID the export defines (preserving relationships), renames the realm, and fixes realm-referencing fields so the
 output imports cleanly.
 
 ## Repository Layout
