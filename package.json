@@ -1,7 +1,7 @@
 {
   "name": "keycloak-realm-clone",
-  "version": "2.0.0",
-  "description": "Clone a Keycloak realm export for re-import on the same instance: rewrites all UUIDs, renames the realm, and clears masked secrets to avoid duplicate key constraint errors.",
+  "version": "2.0.1",
+  "description": "Clone a Keycloak realm export for re-import on the same instance: rewrites its internal IDs, renames the realm, and clears masked secrets to avoid duplicate key constraint errors.",
   "main": "index.js",
   "bin": { "keycloak-realm-clone": "bin/cli.js" },
   "files": ["bin", "src", "index.js", "README.md", "LICENSE"],
