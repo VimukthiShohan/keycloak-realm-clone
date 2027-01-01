@@ -28,11 +28,17 @@ result imports cleanly as a brand-new realm.
 
 ## Quick start
 
+Export the realm to a single file, users included, then clone it:
+
 ```bash
+kc.sh export --file realm-export.json --realm myrealm
 npx keycloak-realm-clone realm-export.json myrealm-dev
 ```
 
-This reads `realm-export.json`, clones it as realm `myrealm-dev`, and writes
+See Keycloak's [import and export guide](https://www.keycloak.org/server/importExport) for the
+export options.
+
+The second command reads `realm-export.json`, clones it as realm `myrealm-dev`, and writes
 `myrealm-dev-realm-export.json` in the current directory.
 
 ## Options
@@ -166,6 +172,19 @@ changes made.
 output file, not the original export, and that the target instance doesn't already contain a
 realm reusing one of the same names/IDs. If you find a value that wasn't rewritten, please open an
 issue with a redacted excerpt.
+
+**`Input does not look like a Keycloak realm export (missing "realm" or "id")`.** The input is
+probably a users file from a directory export. With the default `--users different_files`,
+`kc.sh export --dir <dir>` writes the realm to `<realm>-realm.json` and its users to separate
+`<realm>-users-N.json` files (50 users per file). Those have no realm `id` and are rejected;
+cloning only `<realm>-realm.json` gives a clone with no users. Get everything in one file instead:
+
+- `kc.sh export --file <file> --realm <name>`, or
+- `kc.sh export --dir <dir> --realm <name> --users realm_file`, which puts the users into
+  `<realm>-realm.json`; clone that file.
+
+Above 50000 users Keycloak recommends exporting to a directory. This tool reads one file, so users
+split over several files are not supported.
 
 **A client stopped working after import.** Check whether its `clientId` changed — it shouldn't:
 `clientId` is in the preserved-values list. A UUID-shaped value that is not an ID the export

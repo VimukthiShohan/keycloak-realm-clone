@@ -52,6 +52,20 @@ test("processing errors exit 2", () => {
   const bad = path.join(dir, "bad.json");
   fs.writeFileSync(bad, "not json");
   assert.equal(run([bad, "new"]).code, 2);
+
+  // a users file from `kc.sh export --dir`
+  const users = path.join(dir, "myrealm-users-0.json");
+  fs.writeFileSync(users, JSON.stringify({ realm: "myrealm", users: [] }));
+  const res = run([users, "new"], { cwd: dir });
+  assert.equal(res.code, 2);
+  const [error, hint] = res.stderr.split("\n");
+  assert.equal(
+    error,
+    'Error: Input does not look like a Keycloak realm export (missing "realm" or "id")'
+  );
+  assert.ok(hint.includes("kc.sh export --file <file> --realm <name>"));
+  assert.ok(hint.includes("--dir"));
+  assert.ok(!fs.existsSync(path.join(dir, "new-realm-export.json")));
 });
 
 test("refuses to overwrite the input file", () => {
