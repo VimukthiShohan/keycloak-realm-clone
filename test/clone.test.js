@@ -124,6 +124,7 @@ test("reports plaintext secrets that remain, not masked ones", () => {
   const { summary } = cloneRealm(input, { newRealmName: "x" });
   assert.ok(summary.secretsRemaining.includes("clients[0].secret"));
   assert.ok(!summary.secretsRemaining.some((p) => p.startsWith("smtpServer")));
+  assert.ok(summary.secretsRemoved.includes("smtpServer.password"));
 });
 
 test("reports realm signing keys as remaining secrets", () => {

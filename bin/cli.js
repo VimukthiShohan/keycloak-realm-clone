@@ -112,7 +112,8 @@ const main = () => {
   console.log(`Wrote ${outputFile}`);
   console.log("\nNext steps:");
   console.log("1. Import the new realm JSON in the Keycloak Admin Console");
-  console.log("2. Regenerate/copy secrets for confidential clients and identity providers");
+  console.log("2. Copy the regenerated secrets for confidential clients, and re-enter the other secrets");
+  console.log("   listed above as removed: identity provider, LDAP, SMTP (smtpServer.password)");
   console.log("3. Review SMTP settings and test authentication flows");
 };
 

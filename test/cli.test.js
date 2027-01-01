@@ -112,6 +112,19 @@ test("caps remaining-secret warnings at 20 paths", () => {
   assert.ok(res.stderr.includes("…and 3 more"));
 });
 
+test("lists a removed SMTP password and names it in the next steps", () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "krc-"));
+  const input = path.join(dir, "in.json");
+  const realm = JSON.parse(fs.readFileSync(fixture, "utf8"));
+  realm.smtpServer = { host: "smtp.example.com", password: "**********" };
+  fs.writeFileSync(input, JSON.stringify(realm));
+  const res = run([input, "x", "-o", path.join(dir, "out.json")]);
+  assert.equal(res.code, 0);
+  const [report, nextSteps] = res.stdout.split("Next steps:");
+  assert.match(report, /Masked secrets removed[^\n]*\n(  - .*\n)*  - smtpServer\.password\n/);
+  assert.ok(nextSteps.includes("smtpServer.password"));
+});
+
 test("--rewrite-all-uuids", () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "krc-"));
   const input = path.join(dir, "in.json");
