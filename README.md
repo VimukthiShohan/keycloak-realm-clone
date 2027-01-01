@@ -82,8 +82,9 @@ input file.
   output
 - Client `redirectUris`, `baseUrl`, `adminUrl`, `rootUrl`, `post.logout.redirect.uris`
   (`/realms/<old>/` → `/realms/<new>/`, `/admin/<old>/console/` → `/admin/<new>/console/`)
-- Masked client secrets, identity provider `clientSecret`, and LDAP `bindCredential` values
-  (`**********`) are deleted so Keycloak regenerates them on import
+- Masked client secrets, identity provider `clientSecret`, LDAP `bindCredential`, and SMTP
+  `smtpServer.password` values (`**********`) are deleted. Keycloak regenerates client secrets on
+  import; the others must be re-entered
 
 ## What's preserved
 
@@ -97,10 +98,11 @@ input file.
 
 ## Requires manual action after import
 
-- **Secrets**: confidential client secrets, IdP secrets, and LDAP bind credentials are cleared by
-  the tool — copy the freshly generated values from the Admin Console (or reconfigure your LDAP
-  provider) and update any consuming apps
-- **SMTP settings**: intentionally left untouched — review before relying on email
+- **Secrets**: masked client secrets, IdP secrets, LDAP bind credentials, and the SMTP password are
+  cleared by the tool — copy the freshly generated client secrets from the Admin Console and update
+  any consuming apps; re-enter the others by hand
+- **SMTP settings**: masked secrets under `smtpServer` are removed (`password`, and
+  `authTokenClientSecret` when SMTP uses OAuth) — review the rest before relying on email
 - **Theme settings**: may need realm-specific adjustments
 
 ## Import walkthrough
@@ -110,8 +112,9 @@ input file.
 3. For each confidential client, open the **Credentials** tab, copy the new secret, and update
    your applications.
 4. If the realm uses an identity provider or LDAP/Kerberos user federation, re-enter the cleared
-   secret / bind credential.
-5. Verify redirect URIs, authentication flows, and SMTP configuration.
+   secret / bind credential. If the tool listed `smtpServer.password` as removed, re-enter the SMTP
+   password.
+5. Verify redirect URIs, authentication flows, and the other SMTP settings.
 
 ## How it works
 
@@ -120,7 +123,7 @@ input file.
    and client `redirectUris`/`baseUrl`/`adminUrl`/`rootUrl`/`post.logout.redirect.uris` are
    rewritten from the old to the new realm name (`/realms/<old>/` and `/admin/<old>/console/`).
 3. Masked secrets (`**********`) are deleted wherever they appear — client secrets, identity
-   provider secrets, LDAP bind credentials.
+   provider secrets, LDAP bind credentials, the SMTP password.
 4. Every non-empty string directly under an `id`, `_id` or `internalId` key (outside `config`,
    `attributes` and other data maps) is collected into the map, UUID-shaped or not; then only the
    UUID-shaped values, wherever

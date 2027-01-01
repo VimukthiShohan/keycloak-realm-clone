@@ -110,7 +110,9 @@ The tool gets you a JSON file that imports without collisions, but a few things 
    generated secret into whatever app consumes it.
 3. **Identity provider / LDAP credentials** — re-enter the IdP secret or LDAP bind password; both
    were cleared for the same reason client secrets were.
-4. **SMTP and theme settings** — intentionally left untouched; review them for the new realm.
+4. **SMTP and theme settings** — re-enter the SMTP password if it was masked in the export, since
+   the tool removes masked values. The other SMTP settings and the theme settings are intentionally
+   unchanged; review them for the new realm.
 
 ## Try it
 

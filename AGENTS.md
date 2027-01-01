@@ -56,7 +56,8 @@ Output is written to `<new-realm-name>-realm-export.json` by default (override w
    `attributes["post.logout.redirect.uris"]` (`/realms/<old>/` → `/realms/<new>/`,
    `/admin/<old>/console/` → `/admin/<new>/console/`).
 4. `removeMaskedSecrets` — deletes masked values (`"**********"`) wherever found (client secrets,
-   identity provider `clientSecret`, LDAP `bindCredential`) so Keycloak regenerates them on import.
+   identity provider `clientSecret`, LDAP `bindCredential`, `smtpServer.password`). Keycloak
+   regenerates client secrets on import; the others must be re-entered.
 5. `collectIds` then `replaceUUIDs` — `collectIds` maps every non-empty string directly under
    `id` / `_id` / `internalId` to a fresh UUID, UUID-shaped or not, except storage ids
    (`f:<component>:<external>`) and a non-UUID `id` directly inside `owner`. It does not descend into a plain-object value
@@ -124,9 +125,9 @@ reported.
 
 1. Import the generated JSON via Admin Console → Add Realm → Select file.
 2. Regenerate/copy client secrets for confidential clients and update consuming apps.
-3. Re-enter identity provider secrets and LDAP bind credentials (also cleared by the tool).
-4. Verify redirect URIs, authentication flows, and SMTP settings (SMTP is intentionally left
-   untouched by the tool).
+3. Re-enter identity provider secrets, LDAP bind credentials and the SMTP password where the tool
+   removed a masked value.
+4. Verify redirect URIs, authentication flows, and the other SMTP settings.
 
 Automated verification: `npm test` runs the `node:test` suite; CI runs it on every push/PR.
 
