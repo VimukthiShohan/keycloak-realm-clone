@@ -220,7 +220,11 @@ const renameRealm = (realm, oldName, newName) => {
 const cloneRealm = (realmJson, { newRealmName, oldRealmName, rewriteAllUuids = false } = {}) => {
   if (!newRealmName) throw new Error("newRealmName is required");
   if (!realmJson || typeof realmJson !== "object" || !realmJson.realm || !realmJson.id) {
-    throw new Error('Input does not look like a Keycloak realm export (missing "realm" or "id")');
+    throw new Error(
+      'Input does not look like a Keycloak realm export (missing "realm" or "id")\n' +
+        "Hint: export one realm to a single file, users included: " +
+        'kc.sh export --file <file> --realm <name> (files from "kc.sh export --dir" are not supported)'
+    );
   }
   const realm = JSON.parse(JSON.stringify(realmJson));
   const oldName = oldRealmName || realm.realm;
